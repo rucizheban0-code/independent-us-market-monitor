@@ -18,12 +18,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "monitor" / "config.json"
 OUTPUT = ROOT / "docs" / "data" / "universe.json"
-NASDAQ_TRADED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
+NASDAQ_TRADED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
 SCREENER_BASE = "https://api.nasdaq.com/api/screener/stocks"
 HEADERS = {"User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.3", "Accept": "text/plain,application/json,*/*"}
 SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.^=-]{0,19}$")
-EXCHANGE_NAMES = {"Q": "NASDAQ", "G": "NASDAQ GLOBAL", "S": "NASDAQ CAPITAL", "N": "NYSE", "A": "NYSE AMERICAN", "P": "NYSE ARCA", "Z": "CBOE BZX"}
+EXCHANGE_NAMES = {"Q": "NASDAQ", "G": "NASDAQ GLOBAL", "S": "NASDAQ CAPITAL", "N": "NYSE", "A": "NYSE AMERICAN", "P": "NYSE ARCA", "Z": "CBOE BZX", "V": "IEX"}
 
 def fetch_text(url: str, timeout: int = 25) -> str:
     req = urllib.request.Request(url, headers=HEADERS)
@@ -55,7 +55,7 @@ def parse_other_listed(text: str) -> list[dict]:
         if not SYMBOL_RE.fullmatch(symbol) or row.get("Test Issue", "N").strip().upper() == "Y":
             continue
         exchange = (row.get("Exchange") or "").strip().upper()
-        if exchange not in {"N", "A", "P", "Z"}:
+        if exchange not in {"N", "A", "P", "Z", "V"}:
             continue
         out.append({"symbol": symbol, "name": (row.get("Security Name") or "").strip(),
                     "exchange": EXCHANGE_NAMES.get(exchange, exchange), "source": "Nasdaq Trader other-listed directory",
