@@ -12,13 +12,13 @@ class AnalysisTests(unittest.TestCase):
     def test_watchlist_only_emits_fresh_liquid_ordinary_equity_as_waiting(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"GOOD","name":"Good Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
-             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:58:00Z"},
+             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:59:30Z"},
             {"symbol":"OLD","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
              "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:40:00Z"},
             {"symbol":"LEV","instrument_type":"ETF","quote_eligible":True,"status":"OK",
-             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:59:00Z"},
+             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:59:30Z"},
             {"symbol":"THIN","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
-             "price":20,"change_pct":2.0,"volume":1000,"provider_timestamp":"2026-12-18T04:59:00Z"}
+             "price":20,"change_pct":2.0,"volume":1000,"provider_timestamp":"2026-12-18T04:59:30Z"}
         ]}
         result = analysis.build_watch_candidates(market, market["quotes"])
         self.assertEqual([x["symbol"] for x in result["candidates"]], ["GOOD"])
@@ -30,11 +30,11 @@ class AnalysisTests(unittest.TestCase):
     def test_watchlist_separates_stocks_and_leveraged_etfs(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"GOOD","name":"Good Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
-             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:58:00Z"},
+             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:59:30Z"},
             {"symbol":"TQQQ","name":"3x Nasdaq","instrument_type":"ETF","quote_eligible":True,"status":"OK",
-             "price":50,"change_pct":3.0,"volume":500000,"provider_timestamp":"2026-12-18T04:59:00Z"},
+             "price":50,"change_pct":3.0,"volume":500000,"provider_timestamp":"2026-12-18T04:59:30Z"},
             {"symbol":"SPY","name":"S&P 500 ETF","instrument_type":"ETF","quote_eligible":True,"status":"OK",
-             "price":500,"change_pct":1.0,"volume":1000000,"provider_timestamp":"2026-12-18T04:59:00Z"},
+             "price":500,"change_pct":1.0,"volume":1000000,"provider_timestamp":"2026-12-18T04:59:30Z"},
             {"symbol":"OLD","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
              "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:40:00Z"}
         ]}
@@ -47,9 +47,9 @@ class AnalysisTests(unittest.TestCase):
     def test_breadth_uses_only_quote_eligible_successes(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
-             "provider_timestamp":"2026-12-18T04:59:00Z","observed_at":"2026-12-18T05:00:00Z"},
+             "provider_timestamp":"2026-12-18T04:59:30Z","observed_at":"2026-12-18T05:00:00Z"},
             {"symbol":"B","status":"OK","quote_eligible":True,"change_pct":-1.0,"price":10,"volume":200000,
-             "provider_timestamp":"2026-12-18T04:58:00Z","observed_at":"2026-12-18T05:00:00Z"},
+             "provider_timestamp":"2026-12-18T04:59:30Z","observed_at":"2026-12-18T05:00:00Z"},
             {"symbol":"C","status":"OK","quote_eligible":False,"change_pct":100.0,"price":0.01,"volume":1},
             {"symbol":"D","status":"ERROR","quote_eligible":True,"change_pct":None}
         ]}
