@@ -118,5 +118,23 @@ class AnalysisTests(unittest.TestCase):
         result = analysis.build_watch_candidates(market, market["quotes"])
         self.assertEqual([x["symbol"] for x in result["candidates"]], ["NEWER", "OLDER"])
 
+    def test_duplicate_symbols_are_deduplicated_and_fail_quality_gate(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"DUP","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:59:20Z","observed_at":"2026-12-18T05:00:00Z"},
+            {"symbol":"dup","status":"OK","quote_eligible":True,"change_pct":-2.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:59:40Z","observed_at":"2026-12-18T05:00:00Z"},
+            {"symbol":"OTHER","status":"OK","quote_eligible":True,"change_pct":1.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:59:30Z","observed_at":"2026-12-18T05:00:00Z"}
+        ]}
+        report = analysis.analyze_document(market)
+        self.assertEqual(report["quality"]["core_requested"], 2)
+        self.assertEqual(report["quality"]["core_successful"], 2)
+        self.assertEqual(report["quality"]["duplicate_quote_rows"], 1)
+        self.assertEqual(report["quality"]["duplicate_symbols"], ["DUP"])
+        self.assertEqual(report["breadth"]["up"], 2)
+        self.assertEqual(report["quality"]["gate"], "PARTIAL")
+
+
 if __name__ == "__main__":
     unittest.main()
