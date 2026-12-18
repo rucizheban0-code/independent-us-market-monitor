@@ -39,7 +39,7 @@ def classify_instrument(name: str | None, etf: bool | None = None) -> str:
         return "UNIT"
     if re.search(r"\b(right|rights)\b", text, re.I):
         return "RIGHT"
-    if re.search(r"\b(preferred|preference|pfd|depositary shares?|non-cumulative|fixed[- ]to[- ]floating)\b", text, re.I):
+    if re.search(r"\b(preferred|preference|pfd|depositary shares?|depository shares?|dep shs|dep shares|non-cumulative|fixed[- ]to[- ]floating|prd ser|trust\s+(?:i|ii|iii|iv|v|vi|vii|viii)|\d+(?:\.\d+)?%\s+series\s+[A-Z]\b)\b", text, re.I):
         return "PREFERRED"
     if re.search(r"\b(debenture|debentures|subordinated|notes due|capital obligation notes|income capital obligation|trust preference|trust preferred)\b", text, re.I):
         return "DEBT"
@@ -178,24 +178,34 @@ def fetch_yahoo_quote(symbol: str, meta: dict | None = None) -> dict:
             closes = quote.get("close") or []
             volumes = quote.get("volume") or []
             valid = [(i, value) for i, value in enumerate(closes) if value is not None]
-            if not valid:
-                raise ValueError("no valid close")
-            idx, price = valid[-1]
-            timestamps = result.get("timestamp") or []
-            provider_ts = timestamps[idx] if idx < len(timestamps) else meta_data.get("regularMarketTime")
+            if valid:
+                idx, price = valid[-1]
+                timestamps = result.get("timestamp") or []
+                provider_ts = timestamps[idx] if idx < len(timestamps) else meta_data.get("regularMarketTime")
+                quote_basis = "intraday_bar"
+            else:
+                # Some thinly traded share classes have no 1-minute bars.
+                # Use Yahoo's explicit regular-market metadata if available,
+                # and retain its own timestamp so staleness remains measurable.
+                price = meta_data.get("regularMarketPrice")
+                if price is None:
+                    raise ValueError("no intraday close or regularMarketPrice")
+                idx = None
+                provider_ts = meta_data.get("regularMarketTime")
+                quote_basis = "regular_market_meta"
             provider_time = datetime.fromtimestamp(provider_ts, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z") if provider_ts else None
             previous = meta_data.get("chartPreviousClose") or meta_data.get("previousClose")
             change_pct = ((float(price) / float(previous)) - 1) * 100 if previous else None
             def at(key):
                 values = quote.get(key) or []
-                return values[idx] if idx < len(values) else None
+                return values[idx] if idx is not None and idx < len(values) else None
             return {
-                "symbol": symbol, "provider_symbol": yahoo_symbol,
+                "symbol": symbol, "provider_symbol": yahoo_symbol, "quote_basis": quote_basis,
                 "name": (meta or {}).get("name"), "exchange": (meta or {}).get("exchange"),
                 **instrument_fields(meta or {}), "price": round(float(price), 6),
                 "change_pct": round(change_pct, 4) if change_pct is not None else None,
                 "open": at("open"), "high": at("high"), "low": at("low"),
-                "volume": volumes[idx] if idx < len(volumes) else None,
+                "volume": (volumes[idx] if idx < len(volumes) else None) if idx is not None else meta_data.get("regularMarketVolume"),
                 "provider": "Yahoo Finance chart", "provider_timestamp": provider_time,
                 "observed_at": observed_at, "currency": meta_data.get("currency"),
                 "market_state": meta_data.get("marketState"), "status": "OK"

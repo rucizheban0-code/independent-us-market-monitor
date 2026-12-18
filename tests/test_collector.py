@@ -62,10 +62,30 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(collector.classify_instrument("Acquisition Units"), "UNIT")
         self.assertEqual(collector.classify_instrument("Depositary Shares, Fixed-to-Floating Rate"), "PREFERRED")
         self.assertEqual(collector.classify_instrument("Income Capital Obligation Notes initially due 2066"), "DEBT")
+        self.assertEqual(collector.classify_instrument("Morgan Stanley Dep Shs Rpstg 1/1000th Int Prd Ser F Fxd to Flag"), "PREFERRED")
+        self.assertEqual(collector.classify_instrument("Annaly Capital Management Inc 6.95% Series F"), "PREFERRED")
+        self.assertEqual(collector.classify_instrument("SCE TRUST VI"), "PREFERRED")
 
     def test_yahoo_share_class_alias_preserves_original_symbol(self):
         self.assertEqual(collector.yahoo_symbol_candidates("BRK.B"), ["BRK.B", "BRK-B"])
         self.assertEqual(collector.yahoo_symbol_candidates("AAPL"), ["AAPL"])
+
+    def test_yahoo_falls_back_to_regular_market_metadata_when_no_minute_bars(self):
+        payload = {"chart":{"result":[{
+            "meta":{"regularMarketPrice":12.5,"regularMarketTime":1797570000,
+                    "regularMarketVolume":12345,"previousClose":12.0,"currency":"USD"},
+            "timestamp":[],
+            "indicators":{"quote":[{"close":[None],"volume":[None]}]}
+        }],"error":None}}
+        not_found = urllib.error.HTTPError("https://query1.finance.yahoo.com/",404,"Not Found",None,None)
+        response = io.BytesIO(json.dumps(payload).encode("utf-8"))
+        with patch.object(collector.urllib.request, "urlopen", side_effect=[not_found,response]):
+            record = collector.fetch_yahoo_quote("BIO.B", {"name":"Bio-Rad Class B Common Stock"})
+        self.assertEqual(record["status"], "OK")
+        self.assertEqual(record["provider_symbol"], "BIO-B")
+        self.assertEqual(record["quote_basis"], "regular_market_meta")
+        self.assertEqual(record["price"], 12.5)
+        self.assertEqual(record["volume"], 12345)
 
 if __name__ == "__main__":
     unittest.main()
