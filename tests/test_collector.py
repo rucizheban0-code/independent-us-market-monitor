@@ -69,7 +69,7 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(chosen["source_candidates"]), 2)
 
     def test_select_freshest_quote_rejects_future_and_missing_timestamps(self):
-        now = 1797573600.0
+        now = collector._timestamp_epoch("2026-12-18T00:40:00Z")
         items = [
             {"status":"OK","price":10,"provider":"future","provider_timestamp":"2026-12-18T01:00:00Z"},
             {"status":"OK","price":11,"provider":"missing","provider_timestamp":None},
