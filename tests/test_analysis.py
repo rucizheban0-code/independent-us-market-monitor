@@ -10,8 +10,10 @@ spec.loader.exec_module(analysis)
 class AnalysisTests(unittest.TestCase):
     def test_breadth_uses_only_quote_eligible_successes(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
-            {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000},
-            {"symbol":"B","status":"OK","quote_eligible":True,"change_pct":-1.0,"price":10,"volume":200000},
+            {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:59:00Z","observed_at":"2026-12-18T05:00:00Z"},
+            {"symbol":"B","status":"OK","quote_eligible":True,"change_pct":-1.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:58:00Z","observed_at":"2026-12-18T05:00:00Z"},
             {"symbol":"C","status":"OK","quote_eligible":False,"change_pct":100.0,"price":0.01,"volume":1},
             {"symbol":"D","status":"ERROR","quote_eligible":True,"change_pct":None}
         ]}
@@ -21,6 +23,28 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report["quality"]["core_requested"], 3)
         self.assertEqual(report["quality"]["core_successful"], 2)
         self.assertEqual(report["quality"]["special_instruments"], 1)
+        self.assertEqual(report["quality"]["timestamp_coverage_pct"], 100)
+
+    def test_missing_provider_timestamp_is_not_silently_ignored(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":1.0,"observed_at":"2026-12-18T05:00:00Z"}
+        ]}
+        report = analysis.analyze_document(market)
+        self.assertEqual(report["time_quality"]["missing_timestamp_count"], 1)
+        self.assertEqual(report["time_quality"]["timestamp_integrity"], "CHECK")
+        self.assertEqual(report["quality"]["gate"], "PARTIAL")
+
+    def test_quote_age_uses_observed_at_and_detects_future_timestamp(self):
+        market = {"generated_at":"2026-12-18T05:10:00Z","quotes":[
+            {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":1.0,
+             "provider_timestamp":"2026-12-18T05:01:00Z","observed_at":"2026-12-18T05:02:00Z"},
+            {"symbol":"B","status":"OK","quote_eligible":True,"change_pct":-1.0,
+             "provider_timestamp":"2026-12-18T05:03:30Z","observed_at":"2026-12-18T05:02:00Z"}
+        ]}
+        report = analysis.analyze_document(market)
+        self.assertEqual(report["time_quality"]["median_quote_age_seconds"], 30.0)
+        self.assertEqual(report["time_quality"]["future_timestamp_count"], 1)
+        self.assertEqual(report["time_quality"]["timestamp_integrity"], "CHECK")
 
 if __name__ == "__main__":
     unittest.main()
