@@ -22,46 +22,70 @@ def parse_dt(value):
         return None
 
 
+LEVERAGED_SYMBOLS = {
+    "AAOX", "TQQQ", "SQQQ", "SOXL", "SOXS", "UPRO", "SPXU", "QLD", "QID",
+    "SSO", "SDS", "USD", "SSG", "FNGU", "FNGD", "LABU", "LABD",
+    "NVDL", "NVDQ", "MSTU", "MSTZ", "BITX"
+}
+INVERSE_LEVERAGED = {"SQQQ", "SOXS", "SPXU", "QID", "SDS", "SSG", "FNGD", "LABD", "NVDQ", "MSTZ"}
+
 def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
-    """Conservative snapshot-only watchlist; never emits buy signals or probabilities."""
+    """Separate stock and leveraged-ETF watchlists; never emits buy signals."""
     reference = parse_dt(market.get("generated_at"))
     valid_core = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"]
-    candidates = []
+    stocks, leveraged = [], []
     for q in valid_core:
-        # Ordinary equities only. ETFs (especially leveraged/inverse products) are
-        # deliberately excluded until instrument-specific risk controls exist.
-        if q.get("instrument_type") != "EQUITY":
+        symbol = str(q.get("symbol") or "").upper()
+        kind = q.get("instrument_type")
+        is_leveraged = symbol in LEVERAGED_SYMBOLS
+        if kind != "EQUITY" and not (kind == "ETF" and is_leveraged):
             continue
         price, change, volume = q.get("price"), q.get("change_pct"), q.get("volume")
         if not all(isinstance(v, (int, float)) for v in (price, change, volume)):
             continue
-        if price < 5 or volume < 100000 or not (0.5 <= change <= 4.0):
-            continue
+        if is_leveraged:
+            if price < 2 or volume < 50000 or not (0.5 <= change <= 8.0):
+                continue
+        else:
+            if price < 5 or volume < 100000 or not (0.5 <= change <= 4.0):
+                continue
         quote_time = parse_dt(q.get("provider_timestamp"))
         if reference is None or quote_time is None:
             continue
         age = (reference - quote_time).total_seconds()
         if age < 0 or age > 600:
             continue
-        candidates.append({
-            "symbol": q.get("symbol"), "name": q.get("name"), "price": price,
+        row = {
+            "symbol": symbol, "name": q.get("name"), "price": price,
             "change_pct": change, "volume": volume, "provider": q.get("provider"),
             "provider_timestamp": q.get("provider_timestamp"),
             "quote_age_seconds": round(age, 1), "status": "WAIT_CONFIRMATION",
-            "reason": "单次快照初筛通过；仍需日K趋势、相对成交量、波动率、财报/新闻及风险验证。"
-        })
-    candidates.sort(key=lambda x: (x["volume"], x["change_pct"]), reverse=True)
+            "asset_group": "LEVERAGED_ETF" if is_leveraged else "STOCK",
+            "exposure": "反向/做空工具" if symbol in INVERSE_LEVERAGED else "杠杆做多工具" if is_leveraged else "普通股",
+            "risk_label": "高风险：杠杆/反向ETF" if is_leveraged else "普通股风险",
+            "reason": "仅通过单次快照初筛；仍需趋势、相对成交量、波动率、事件与风险验证。"
+        }
+        (leveraged if is_leveraged else stocks).append(row)
+    key = lambda x: (x["volume"], x["change_pct"])
+    stocks.sort(key=key, reverse=True)
+    leveraged.sort(key=key, reverse=True)
+    stock_top, leveraged_top = stocks[:10], leveraged[:10]
+    combined = stock_top + leveraged_top
     return {
         "ready_count": 0,
-        "wait_count": len(candidates[:20]),
-        "screened_out_count": max(0, len(valid_core) - len(candidates)),
+        "wait_count": len(combined),
+        "stock_count": len(stock_top),
+        "leveraged_count": len(leveraged_top),
+        "screened_out_count": max(0, len(valid_core) - len(combined)),
         "gate": "NOT_VALIDATED",
         "method": "snapshot_prefilter_only",
-        "candidates": candidates[:20],
+        "candidates": combined,
+        "stock_candidates": stock_top,
+        "leveraged_candidates": leveraged_top,
         "limitations": [
             "观察候选不是买入信号，不提供买入价、止损价或上涨概率。",
-            "仅使用单次报价快照；未验证日K趋势、相对成交量、波动率、基本面、新闻和板块共振。",
-            "只纳入普通股；ETF、杠杆ETF及反向ETF暂不进入候选列表。",
+            "只按单次快照、流动性和报价新鲜度初筛；未验证日K趋势、相对成交量、波动率、基本面、新闻和板块共振。",
+            "杠杆/反向ETF单独列示并标记高风险；普通非杠杆ETF不混入本名单。",
             "报价必须有可解析时间戳且不超过10分钟。"
         ]
     }
