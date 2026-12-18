@@ -56,6 +56,26 @@ class CollectorTests(unittest.TestCase):
             "2026-12-18T05:17:17Z"
         )
 
+    def test_select_freshest_quote_uses_provider_timestamp_not_observed_at(self):
+        now = 1797573600.0
+        old = {"symbol":"AAPL","status":"OK","price":250.0,"provider":"Sina",
+               "provider_timestamp":"2026-12-17T15:59:00Z","observed_at":"2026-12-18T00:00:00Z"}
+        new = {"symbol":"AAPL","status":"OK","price":251.0,"provider":"Yahoo",
+               "provider_timestamp":"2026-12-18T00:39:00Z","observed_at":"2026-12-18T00:39:01Z"}
+        chosen = collector.select_freshest_quote([old, new], now_epoch=now)
+        self.assertEqual(chosen["provider"], "Yahoo")
+        self.assertEqual(chosen["selection_rule"], "newest_valid_provider_timestamp_vs_system_utc")
+        self.assertEqual(chosen["freshness_status"], "FRESH")
+        self.assertEqual(len(chosen["source_candidates"]), 2)
+
+    def test_select_freshest_quote_rejects_future_and_missing_timestamps(self):
+        now = 1797573600.0
+        items = [
+            {"status":"OK","price":10,"provider":"future","provider_timestamp":"2026-12-18T01:00:00Z"},
+            {"status":"OK","price":11,"provider":"missing","provider_timestamp":None},
+        ]
+        self.assertIsNone(collector.select_freshest_quote(items, now_epoch=now))
+
     def test_instrument_classification(self):
         self.assertEqual(collector.classify_instrument("Apple Inc. Common Stock"), "EQUITY")
         self.assertEqual(collector.classify_instrument("SPDR S&P 500 ETF", True), "ETF")
