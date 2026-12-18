@@ -82,7 +82,11 @@ def fetch_daily(symbol, existing):
     splits=events.get("splits",{})
     dividends=events.get("dividends",{})
     merged={int(r["timestamp"]):r for r in rows if r.get("timestamp")}
+    now_et=datetime.now(ZoneInfo("America/New_York"))
     for i,ts in enumerate(timestamps):
+        # Do not persist an in-progress daily candle; wait until after the regular session.
+        if ny_session_date(ts) == now_et.date() and now_et.hour < 17:
+            continue
         def at(key):
             values=quote.get(key) or []
             return values[i] if i<len(values) else None
