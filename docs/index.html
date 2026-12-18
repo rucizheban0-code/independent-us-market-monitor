@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>独立美股盯盘</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--line:#25354b;--muted:#91a2b8;--text:#edf3fb;--green:#45d49a;--red:#ff7777;--amber:#f3c66b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:980px;margin:auto;padding:18px 14px 40px}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:22px;margin:4px 0}.sub,.muted{color:var(--muted);font-size:12px}.lock{border:1px solid #713d45;color:#ff9b9b;padding:7px 10px;border-radius:9px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:18px 0}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.label{font-size:11px;color:var(--muted)}.value{font-size:20px;font-weight:700;margin-top:6px;overflow-wrap:anywhere}
+h2{font-size:16px;margin:22px 0 10px}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+input{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0;flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:11px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto}.up{color:var(--green)}.down{color:var(--red)}.warn{color:var(--amber)}
+footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
+@media(max-width:520px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.card{padding:9px}.value{font-size:17px}main{padding:14px 10px}.top{align-items:flex-start}}
+</style></head>
+<body><main>
+<div class="top"><div><h1>独立美股盯盘看板</h1><div class="sub">独立研究系统 · 公开行情源 · 手机版</div></div><div class="lock">全局禁止实盘执行</div></div>
+<section class="grid">
+<div class="card"><div class="label">行情覆盖</div><div class="value" id="coverage">—</div></div>
+<div class="card"><div class="label">有效报价</div><div class="value" id="success">—</div></div>
+<div class="card"><div class="label">数据更新时间</div><div class="value" style="font-size:13px" id="updated">等待采集</div></div>
+</section>
+<div class="top"><h2>市场观察列表</h2><span class="muted" id="source">数据源：等待数据</span></div>
+<div class="toolbar"><input id="filter" placeholder="搜索代码，例如 NVDA、AAOI"><span class="muted" id="status">正在读取数据…</span></div>
+<div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>成交量</th><th>状态</th></tr></thead><tbody id="rows"><tr><td colspan="5" style="text-align:center;color:#91a2b8">尚无有效行情快照</td></tr></tbody></table></div>
+<footer>
+<div>数据说明：当前为初始观察标的样本，不代表全美股覆盖。Yahoo Finance 公共接口可能延迟、限流或中断，不等同交易所直连实时行情。</div>
+<div>研究观察用途，不构成投资建议。系统不连接券商账户，不保存交易凭证，不具备下单能力。</div>
+<div>报价时间与采集时间分开记录；错误或缺失数据不会伪装成有效报价。</div>
+</footer></main>
+<script>
+let all=[];
+const fmt=(v,d=2)=>v==null?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d});
+function render(){
+ const q=document.getElementById("filter").value.trim().toUpperCase();
+ const list=all.filter(x=>x.symbol.includes(q));
+ document.getElementById("rows").innerHTML=list.map(x=>'<tr><td><b>'+x.symbol+'</b></td><td>'+(x.price==null?'—':fmt(x.price,4))+'</td><td class="'+(x.change_pct>0?'up':x.change_pct<0?'down':'')+'">'+(x.change_pct==null?'—':(x.change_pct>0?'+':'')+fmt(x.change_pct)+'%')+'</td><td>'+fmt(x.volume,0)+'</td><td class="'+(x.status==='OK'?'up':'warn')+'">'+(x.status==='OK'?'有效':'异常')+'</td></tr>').join("")||'<tr><td colspan="5">没有匹配标的</td></tr>';
+}
+document.getElementById("filter").addEventListener("input",render);
+fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(d=>{
+ all=d.quotes||[];document.getElementById("coverage").textContent=(d.coverage?.successful??0)+"/"+(d.coverage?.requested??0);
+ document.getElementById("success").textContent=String(d.coverage?.successful??0);
+ document.getElementById("updated").textContent=d.generated_at||"—";
+ document.getElementById("source").textContent="数据源："+(d.source||"未知");
+ document.getElementById("status").textContent="采集记录 "+all.length+" 条";
+ render();
+}).catch(e=>{document.getElementById("status").textContent="暂无数据文件，等待首次成功采集";});
+</script></body></html>
