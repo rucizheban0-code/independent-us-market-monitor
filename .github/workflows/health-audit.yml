@@ -1,0 +1,39 @@
+name: Independent Health Audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: independent-health-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download source archive
+        run: |
+          mkdir -p source
+          curl --fail --location --retry 3 \
+            https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA} \
+            | tar -xz --strip-components=1 -C source
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run complete unit test suite
+        working-directory: source
+        run: python -m unittest discover -s tests -v
+      - name: Audit published dashboard and data integrity
+        working-directory: source
+        run: python monitor/healthcheck.py
