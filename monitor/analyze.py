@@ -184,7 +184,10 @@ def analyze_document(market: dict) -> dict:
             "missing_timestamps": missing_timestamps,
             "invalid_timestamps": invalid_timestamps,
             "provider_counts": provider_counts,
-            "aggregation_integrity": "PASS" if aggregation_integrity else "FAIL",\n            "analysis_chunks": len(analysis_chunks), "analysis_chunk_size": analysis_chunk_size,\n            "chunk_summaries": chunk_summaries,\n            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity else "PARTIAL"
+            "aggregation_integrity": "PASS" if aggregation_integrity else "FAIL",
+            "analysis_chunks": len(analysis_chunks), "analysis_chunk_size": analysis_chunk_size,
+            "chunk_summaries": chunk_summaries,
+            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity else "PARTIAL"
         },
         "time_quality": {
             "age_reference": "provider_timestamp_vs_observed_at",
