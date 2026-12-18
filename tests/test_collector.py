@@ -40,6 +40,8 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(parsed["AAPL"]["price"], 250.0)
         self.assertEqual(parsed["AAPL"]["change_pct"], 1.25)
         self.assertEqual(parsed["AAPL"]["provider"], "Sina hq.sinajs.cn")
+        self.assertTrue(parsed["AAPL"]["quote_eligible"])
+        self.assertEqual(parsed["AAPL"]["instrument_type"], "EQUITY")
 
     def test_sina_parser_ignores_empty_quotes(self):
         sample = 'var hq_str_gb_aapl="";'
