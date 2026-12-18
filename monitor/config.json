@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
-  "note": "Initial liquid-market sample only; not the full US universe.",
-  "symbols": [
+  "schema_version": 2,
+  "note": "Dynamic US listed-equity universe is rebuilt from Nasdaq public screener; priority symbols are always retained.",
+  "priority_symbols": [
     "SPY",
     "QQQ",
     "DIA",
@@ -21,6 +21,24 @@
     "SOXL",
     "SOXS",
     "UPRO",
-    "SPXU"
+    "SPXU",
+    "QLD",
+    "QID",
+    "SSO",
+    "SDS",
+    "USD",
+    "SSG",
+    "FNGU",
+    "FNGD",
+    "LABU",
+    "LABD",
+    "NVDL",
+    "NVDQ",
+    "CONL",
+    "CONY",
+    "MSTU",
+    "MSTZ",
+    "BITX",
+    "BITI"
   ]
 }
