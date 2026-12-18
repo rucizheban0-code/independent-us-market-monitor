@@ -25,7 +25,7 @@ OUTPUT = ROOT / "docs" / "data" / "market.json"
 YAHOO_BASE = "https://query1.finance.yahoo.com/v8/finance/chart/"
 SINA_BASE = "https://hq.sinajs.cn/list="
 MAX_WORKERS = max(1, min(8, int(os.environ.get("QUOTE_WORKERS", "4"))))
-SINA_BATCH_SIZE = 80
+SINA_BATCH_SIZE = 300
 SINA_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,7}$")
 
 def utc_now() -> str:
@@ -111,7 +111,7 @@ def fetch_sina_batch(symbols: list[str], metadata: dict[str, dict]) -> tuple[dic
         "Accept": "*/*"
     })
     try:
-        with urllib.request.urlopen(req, timeout=18) as response:
+        with urllib.request.urlopen(req, timeout=10) as response:
             raw = response.read()
         text = raw.decode("gbk", errors="replace")
         return parse_sina_response(text, symbols, metadata), None
@@ -238,7 +238,7 @@ def main() -> int:
             key = (q.get("error") or "unknown").split(":")[0]
             error_counts[key] = error_counts.get(key, 0) + 1
     document = {
-        "schema_version": 3, "generated_at": utc_now(),
+        "schema_version": 3, "generated_at": utc_now(),\n        "source": "Sina batch-first; Yahoo Finance chart fallback (availability and delay vary)",
         "source_priority": ["Sina hq.sinajs.cn (batch best-effort)", "Yahoo Finance chart (fallback)"],
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"requested": len(symbols), "successful": ok, "failed": failed,
