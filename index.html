@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220"><title>美股独立盯盘系统</title>
+<style>
+:root{color-scheme:dark;--bg:#080e19;--panel:#111c2d;--line:#24344b;--muted:#91a2ba;--text:#edf3fb;--cyan:#55c7e8;--amber:#f3bd5b;--red:#f07878}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#0b1424 0,#080e19 360px);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:22px 16px 14px;max-width:1100px;margin:auto}h1{font-size:21px;margin:0 0 5px;letter-spacing:.2px}.sub{color:var(--muted);font-size:12px}
+main{max-width:1100px;margin:auto;padding:0 16px 40px}.status{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}.pill{border:1px solid var(--line);border-radius:20px;padding:5px 10px;color:var(--muted);font-size:11px}.pill.warn{color:var(--amber);border-color:#6b5125}.pill.stop{color:var(--red);border-color:#653b45}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.panel,.metric{background:rgba(17,28,45,.94);border:1px solid var(--line);border-radius:13px}.metric{padding:13px}.metric .k{font-size:11px;color:var(--muted)}.metric .v{font-size:22px;font-weight:650;margin-top:7px}.metric .hint{font-size:10px;color:var(--muted);margin-top:3px}
+.panel{margin-top:13px;padding:15px}.panel h2{font-size:14px;margin:0 0 12px}.tabs{display:flex;gap:7px;overflow:auto;padding-bottom:8px}.tab{white-space:nowrap;border:1px solid var(--line);border-radius:8px;padding:7px 11px;color:var(--muted);background:#0c1626;font-size:12px}.tab.active{color:var(--cyan);border-color:#28617a;background:#102537}
+.empty{padding:25px 10px;text-align:center;color:var(--muted);border:1px dashed #31445d;border-radius:9px}.empty strong{display:block;color:#dce7f5;font-size:13px;margin-bottom:5px}
+.row{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:10px 0;color:var(--muted);font-size:12px}.row b{color:var(--text);font-weight:550}
+footer{color:#71839c;font-size:10px;text-align:center;padding:22px 0}
+@media(max-width:650px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric .v{font-size:20px}header{padding-top:18px}.panel{padding:13px}}
+</style></head>
+<body>
+<header><h1>美股独立盯盘系统</h1><div class="sub">独立研究引擎 · 手机优先 · 多源数据质量优先</div>
+<div class="status"><span class="pill warn">系统状态：初始化</span><span class="pill stop">实盘执行：永久关闭</span><span class="pill">版本：基础看板 0.1</span></div></header>
+<main>
+<section class="grid">
+<div class="metric"><div class="k">证券池覆盖</div><div class="v">—</div><div class="hint">等待证券主数据导入</div></div>
+<div class="metric"><div class="k">有效实时行情</div><div class="v">0</div><div class="hint">尚未接入行情源</div></div>
+<div class="metric"><div class="k">数据新鲜度</div><div class="v">无数据</div><div class="hint">不展示过期快照</div></div>
+<div class="metric"><div class="k">正式预测概率</div><div class="v">NO-GO</div><div class="hint">未通过样本外验证</div></div>
+</section>
+<section class="panel"><h2>全市场机会排名</h2><div class="tabs"><span class="tab active">综合</span><span class="tab">超短线</span><span class="tab">短线</span><span class="tab">普通股</span><span class="tab">杠杆 ETF</span><span class="tab">反向 ETF</span><span class="tab">涨幅</span><span class="tab">成交活跃</span></div>
+<div class="empty"><strong>暂无有效排名</strong>行情源尚未接入。数据未通过新鲜度和完整性检查前，不生成机会榜单。</div></section>
+<section class="panel"><h2>数据源与采集状态</h2>
+<div class="row"><span>证券主数据</span><b>待导入</b></div><div class="row"><span>实时行情源</span><b>未接入</b></div><div class="row"><span>历史日 K</span><b>未回补</b></div><div class="row"><span>财报 / 宏观 / SEC</span><b>未接入</b></div><div class="row"><span>多源交叉校验</span><b>未运行</b></div><div class="row"><span>最近成功采集时间</span><b>—</b></div>
+</section>
+<section class="panel"><h2>研究与风控</h2><div class="row"><span>历史相似行情</span><b>等待历史数据</b></div><div class="row"><span>1 / 5 / 20 日影子预测</span><b>未启动</b></div><div class="row"><span>预测结算与错误归因</span><b>未启动</b></div><div class="row"><span>自动下单 / 券商连接</span><b style="color:var(--red)">禁用</b></div></section>
+<footer>本页面为独立系统初始界面。空值代表尚无已验证数据，不代表市场为零。页面上线不等于行情服务已运行。</footer>
+</main></body></html>
