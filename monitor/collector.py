@@ -238,7 +238,8 @@ def main() -> int:
             key = (q.get("error") or "unknown").split(":")[0]
             error_counts[key] = error_counts.get(key, 0) + 1
     document = {
-        "schema_version": 3, "generated_at": utc_now(),\n        "source": "Sina batch-first; Yahoo Finance chart fallback (availability and delay vary)",
+        "schema_version": 3, "generated_at": utc_now(),
+        "source": "Sina batch-first; Yahoo Finance chart fallback (availability and delay vary)",
         "source_priority": ["Sina hq.sinajs.cn (batch best-effort)", "Yahoo Finance chart (fallback)"],
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"requested": len(symbols), "successful": ok, "failed": failed,
