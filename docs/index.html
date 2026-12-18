@@ -52,6 +52,30 @@ const savedSort=sessionStorage.getItem("monitor_sort")||"volume";
 document.getElementById("filter").value=savedFilter;
 document.getElementById("sort").value=savedSort;
 const fmt=(v,d=2)=>v==null?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d});
+const zhNames={
+SPY:"标普500指数ETF",QQQ:"纳斯达克100指数ETF",DIA:"道琼斯指数ETF",IWM:"罗素2000小盘股ETF",
+AAPL:"苹果",MSFT:"微软",NVDA:"英伟达",AMZN:"亚马逊",GOOGL:"谷歌A",META:"Meta（脸书母公司）",TSLA:"特斯拉",AVGO:"博通",AMD:"超威半导体",
+AAOI:"应用光电",AAOX:"AAOI两倍杠杆ETF",
+TQQQ:"纳指100三倍做多",SQQQ:"纳指100三倍做空",SOXL:"半导体三倍做多",SOXS:"半导体三倍做空",
+UPRO:"标普500三倍做多",SPXU:"标普500三倍做空",QLD:"纳指100两倍做多",QID:"纳指100两倍做空",
+SSO:"标普500两倍做多",SDS:"标普500两倍做空",USD:"半导体两倍做多",SSG:"半导体两倍做空",
+FNGU:"大型科技股三倍做多",FNGD:"大型科技股三倍做空",LABU:"生物科技三倍做多",LABD:"生物科技三倍做空",
+NVDL:"英伟达两倍做多",NVDQ:"英伟达两倍做空",CONL:"Coinbase两倍做多",CONY:"Coinbase收益策略ETF",
+MSTU:"Strategy两倍做多",MSTZ:"Strategy两倍做空",BITX:"比特币两倍做多",BITI:"比特币反向ETF"
+};
+const exposure={
+TQQQ:"做多",SQQQ:"做空",SOXL:"做多",SOXS:"做空",UPRO:"做多",SPXU:"做空",QLD:"做多",QID:"做空",
+SSO:"做多",SDS:"做空",USD:"做多",SSG:"做空",FNGU:"做多",FNGD:"做空",LABU:"做多",LABD:"做空",
+NVDL:"做多",NVDQ:"做空",CONL:"做多",MSTU:"做多",MSTZ:"做空",BITX:"做多",BITI:"反向"
+};
+function zhName(x){return zhNames[x.symbol]||x.name||"中文名称待补充"}
+function exposureLabel(x){
+ if(exposure[x.symbol])return exposure[x.symbol];
+ if(x.instrument_type==="EQUITY")return "普通股票";
+ if(x.instrument_type==="ETF")return "ETF（非方向型/待识别）";
+ return "特殊证券";
+}
+
 function render(){
  const q=document.getElementById("filter").value.trim().toUpperCase();
  const mode=document.getElementById("sort").value;
@@ -60,9 +84,9 @@ function render(){
  else if(mode==="losers") list.sort((a,b)=>(a.change_pct??Infinity)-(b.change_pct??Infinity));
  else if(mode==="volume") list.sort((a,b)=>(b.volume??-Infinity)-(a.volume??-Infinity));
  else list.sort((a,b)=>a.symbol.localeCompare(b.symbol));
- document.getElementById("rows").innerHTML=list.slice(0,500).map(x=>'<tr><td><b>'+x.symbol+'</b><div class="muted">'+(x.name||"")+'</div></td><td>'+(x.exchange||"—")+'</td><td>'+(x.price==null?'—':fmt(x.price,4))+'</td><td class="'+(x.change_pct>0?'up':x.change_pct<0?'down':'')+'">'+(x.change_pct==null?'—':(x.change_pct>0?'+':'')+fmt(x.change_pct)+'%')+'</td><td>'+fmt(x.volume,0)+'</td><td class="'+(x.status==='OK'?'up':'warn')+'">'+(x.status==='OK'?'有效':'异常')+'</td></tr>').join("")||'<tr><td colspan="6">没有匹配标的</td></tr>';
+ document.getElementById("rows").innerHTML=list.slice(0,500).map(x=>'<tr><td><b>'+x.symbol+'</b><div class="muted">'+zhName(x)+'</div><div class="muted">'+exposureLabel(x)+'</div></td><td>'+(x.exchange||"—")+'</td><td>'+(x.price==null?'—':fmt(x.price,4))+'</td><td class="'+(x.change_pct>0?'up':x.change_pct<0?'down':'')+'">'+(x.change_pct==null?'—':(x.change_pct>0?'+':'')+fmt(x.change_pct)+'%')+'</td><td>'+fmt(x.volume,0)+'</td><td class="'+(x.status==='OK'?'up':'warn')+'">'+(x.status==='OK'?'有效':'异常')+'</td></tr>').join("")||'<tr><td colspan="6">没有匹配标的</td></tr>';
  const movers=all.filter(x=>x.status==="OK"&&x.change_pct>0&&!/warrant|unit|rights/i.test(x.name||"")).sort((a,b)=>b.change_pct-a.change_pct).slice(0,5);
- document.getElementById("movers").innerHTML=movers.map(x=>'<tr><td><b>'+x.symbol+'</b></td><td>'+fmt(x.price,4)+'</td><td class="up">+'+fmt(x.change_pct)+'%</td><td>'+(x.exchange||"—")+'</td></tr>').join("")||'<tr><td colspan="4">暂无可用涨幅数据</td></tr>';
+ document.getElementById("movers").innerHTML=movers.map(x=>'<tr><td><b>'+x.symbol+'</b><div class="muted">'+zhName(x)+'</div><div class="muted">'+exposureLabel(x)+'</div></td><td>'+fmt(x.price,4)+'</td><td class="up">+'+fmt(x.change_pct)+'%</td><td>'+(x.exchange||"—")+'</td></tr>').join("")||'<tr><td colspan="4">暂无可用涨幅数据</td></tr>';
 }
 document.getElementById("filter").addEventListener("input",e=>{sessionStorage.setItem("monitor_filter",e.target.value);render()});
 document.getElementById("sort").addEventListener("change",e=>{sessionStorage.setItem("monitor_sort",e.target.value);render()});
