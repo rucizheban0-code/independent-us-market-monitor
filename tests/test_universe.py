@@ -23,6 +23,7 @@ class UniverseTests(unittest.TestCase):
     def test_invalid_symbol_rejected(self):
         self.assertIsNone(universe.SYMBOL_RE.fullmatch("BAD SYMBOL"))
         self.assertIsNone(universe.SYMBOL_RE.fullmatch(""))
+        self.assertIsNotNone(universe.SYMBOL_RE.fullmatch("ABC-A"))
 
 if __name__ == "__main__":
     unittest.main()
