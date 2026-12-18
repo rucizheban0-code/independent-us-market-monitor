@@ -33,6 +33,9 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <div class="card"><div class="label">核心覆盖率</div><div class="value" id="coreCoverage">—</div></div>
 </section>
 <div class="muted" id="interpretation">等待全市场分析结果；统计不代表预测。</div>
+<h2>历史K线与相似行情研究</h2>
+<div class="muted" id="historySummary">历史数据首次回溯与分析尚未完成；不将历史相似度当作预测概率。</div>
+<div class="panel"><table><thead><tr><th>标的</th><th>历史样本</th><th>相似状态数</th><th>后1日中位</th><th>后5日中位</th><th>后20日中位</th></tr></thead><tbody id="historyRows"><tr><td colspan="6">等待历史数据首次采集</td></tr></tbody></table></div>
 <div class="top"><h2>市场观察列表</h2><span class="muted" id="source">数据源：等待数据</span></div>
 <div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="symbol">按代码排序</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="volume">成交量从高到低</option></select><span class="muted" id="status">正在读取数据…</span></div>
 <h2>市场异动 · 涨幅前五</h2><div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
@@ -78,4 +81,11 @@ fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP
  document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
  document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 单次快照，不是预测信号";
 }).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
+
+fetch("./data/history_analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(h=>{
+ const c=h.collection||{}, syms=h.symbols||{};
+ document.getElementById("historySummary").textContent="历史覆盖 "+(h.symbol_count??0)+" 只核心标的 · 本轮成功 "+(c.successful??0)+"/"+(c.requested??0)+" · 累计K线 "+Object.values(syms).reduce((n,x)=>n+(x.history_rows||0),0)+" 条 · 数据时间 "+(h.generated_at||"—")+"。历史样本仅作参照，不是预测概率。";
+ const priority=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU"];
+ document.getElementById("historyRows").innerHTML=priority.filter(s=>syms[s]).map(s=>{const x=syms[s],o=x.forward_outcomes||{};return "<tr><td><b>"+s+"</b></td><td>"+(x.history_rows||0)+"</td><td>"+(x.analog_count||0)+"</td><td>"+(o["1"]?.median_return_pct==null?"—":o["1"].median_return_pct+"%")+"</td><td>"+(o["5"]?.median_return_pct==null?"—":o["5"].median_return_pct+"%")+"</td><td>"+(o["20"]?.median_return_pct==null?"—":o["20"].median_return_pct+"%")+"</td></tr>"}).join("")||"<tr><td colspan=6>历史样本积累中</td></tr>";
+}).catch(e=>{document.getElementById("historySummary").textContent="历史数据尚未生成，等待首次历史采集完成。";});
 </script></body></html>
