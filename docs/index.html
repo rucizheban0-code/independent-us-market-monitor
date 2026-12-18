@@ -28,7 +28,24 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 .buy-empty{margin-top:10px;border:1px dashed #53677f;border-radius:10px;padding:14px;text-align:center;line-height:1.65}
 .buy-empty strong{display:block;font-size:14px}.buy-empty small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
 .buy-table-wrap{margin-top:10px;overflow:auto;border:1px solid var(--line);border-radius:10px}
-.buy-table-wrap table{min-width:680px}.buy-foot{font-size:11px;color:var(--muted);line-height:1.6;margin-top:9px}
+.buy-table-wrap table{min-width:0}
+.buy-table-wrap table{min-width:0}
+.buy-accordion-row td{padding:0;text-align:left}
+.buy-accordion{border-bottom:1px solid var(--line);padding:0 10px}
+.buy-accordion:last-child{border-bottom:0}
+.buy-accordion summary{list-style:none;display:grid;grid-template-columns:minmax(82px,1.2fr) repeat(3,minmax(55px,.8fr)) auto;gap:8px;align-items:center;padding:12px 2px;cursor:pointer;font-size:12px}
+.buy-accordion summary::-webkit-details-marker{display:none}
+.buy-accordion summary:after{content:"＋";color:var(--muted);font-size:16px}
+.buy-accordion[open] summary:after{content:"－"}
+.buy-accordion summary:focus-visible{outline:2px solid #9bcaff;outline-offset:2px}
+.buy-accordion .buy-detail{padding:4px 2px 13px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.buy-detail-item{background:#0c1726;border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+.buy-detail-item b{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-bottom:4px}
+.buy-detail-item span{font-size:13px;overflow-wrap:anywhere}
+.buy-accordion .buy-name{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.buy-accordion .buy-price{font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.buy-accordion summary{grid-template-columns:minmax(66px,1.1fr) repeat(2,minmax(48px,.8fr)) auto;gap:6px;font-size:11px;padding:11px 0}.buy-accordion summary .buy-volume{display:none}.buy-accordion .buy-detail{gap:6px}.buy-detail-item{padding:7px}}
+.buy-foot{font-size:11px;color:var(--muted);line-height:1.6;margin-top:9px}
 @media(max-width:520px){.buy-section{padding:11px}.buy-states{gap:6px}.buy-state{padding:8px 6px}.buy-state b{font-size:12px}.buy-state span{font-size:10px}}
 
 @media(max-width:520px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.card{padding:9px}.value{font-size:17px}main{padding:14px 10px}.top{align-items:flex-start}table{font-size:12px;table-layout:fixed;width:100%}th,td{padding:7px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;vertical-align:middle}#quotesPanel th:nth-child(2),#quotesPanel td:nth-child(2),#quotesPanel th:nth-child(5),#quotesPanel td:nth-child(5),#quotesPanel th:nth-child(6),#quotesPanel td:nth-child(6){display:none}#quotesPanel th:nth-child(1),#quotesPanel td:nth-child(1){width:46%}#quotesPanel th:nth-child(3),#quotesPanel td:nth-child(3){width:27%}#quotesPanel th:nth-child(4),#quotesPanel td:nth-child(4){width:27%}#moversPanel th:nth-child(4),#moversPanel td:nth-child(4){display:none}#moversPanel th:nth-child(1),#moversPanel td:nth-child(1){width:46%}#moversPanel th:nth-child(2),#moversPanel td:nth-child(2){width:27%}#moversPanel th:nth-child(3),#moversPanel td:nth-child(3){width:27%}.ticker-code{font-size:11px;letter-spacing:-.2px;overflow-wrap:anywhere}.ticker-meta{font-size:10px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;margin-top:2px}#moversPanel td:nth-child(2),#moversPanel td:nth-child(3),#quotesPanel td:nth-child(3),#quotesPanel td:nth-child(4){font-variant-numeric:tabular-nums;font-size:11px}}
@@ -162,7 +179,8 @@ fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP
  document.getElementById("buyWaitCount").textContent=stocks.length+"只普通股 + "+levered.length+"只杠杆ETF · 仅初筛";
  document.getElementById("buyRejectCount").textContent=(wl.screened_out_count??0)+"只未入选";
  buyData={stocks,levered,rejectedCount:wl.screened_out_count??0};
- const row=x=>'<tr><td><b>'+x.symbol+'</b><span class="buy-symbol-name">'+(zhNames[x.symbol]||'中文名称待补充')+'</span></td><td>'+fmt(x.price,2)+'</td><td class="'+(x.change_pct>=0?'up':'down')+'">'+(x.change_pct>0?'+':'')+fmt(x.change_pct,2)+'%</td><td>'+fmt(x.volume,0)+'</td><td>'+fmt(x.quote_age_seconds,0)+'秒</td><td>'+x.exposure+'<div class="muted">'+x.risk_label+' · 等待确认</div></td></tr>';
+ const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const row=x=>'<tr class="buy-accordion-row"><td colspan="6"><details class="buy-accordion"><summary><span><b>'+esc(x.symbol)+'</b><span class="buy-name">'+esc(zhNames[x.symbol]||"中文名称待补充")+'</span></span><span class="buy-price">'+fmt(x.price,2)+'</span><span class="'+(x.change_pct>=0?'up':'down')+'">'+(x.change_pct>0?'+':'')+fmt(x.change_pct,2)+'%</span><span class="buy-volume">'+fmt(x.volume,0)+'</span></summary><div class="buy-detail"><div class="buy-detail-item"><b>当前价格</b><span>'+fmt(x.price,4)+'</span></div><div class="buy-detail-item"><b>报价时差</b><span>'+fmt(x.quote_age_seconds,0)+' 秒</span></div><div class="buy-detail-item"><b>标的类型 / 方向</b><span>'+esc(x.exposure)+'</span></div><div class="buy-detail-item"><b>风险状态</b><span>'+esc(x.risk_label)+' · 等待确认</span></div><div class="buy-detail-item"><b>建议买入区间</b><span>暂不提供：尚无经过验证的价位模型</span></div><div class="buy-detail-item"><b>止损 / 止盈参考</b><span>暂不提供：尚无经过验证的价位模型</span></div><div class="buy-detail-item"><b>涨跌幅</b><span>'+(x.change_pct>0?'+':'')+fmt(x.change_pct,2)+'%</span></div><div class="buy-detail-item"><b>成交量</b><span>'+fmt(x.volume,0)+'</span></div></div></details></td></tr>';
  document.getElementById("buyRows").innerHTML=stocks.map(row).join("")||'<tr><td colspan="6">暂无符合条件的普通股</td></tr>';
  document.getElementById("leveragedRows").innerHTML=levered.map(row).join("")||'<tr><td colspan="6">暂无符合条件的杠杆ETF</td></tr>';
  renderBuyTab();
