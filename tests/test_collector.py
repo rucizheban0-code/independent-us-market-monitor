@@ -20,7 +20,8 @@ class CollectorTests(unittest.TestCase):
         self.assertTrue(str(collector.OUTPUT).startswith(str(ROOT / "docs")))
 
     def test_error_record_is_explicit(self):
-        with patch("collector.urllib.request.urlopen", side_effect=OSError("offline")):\n            record = collector.fetch_quote("INVALID_TEST_SYMBOL")
+        with patch("collector.urllib.request.urlopen", side_effect=OSError("offline")):
+            record = collector.fetch_quote("INVALID_TEST_SYMBOL")
         self.assertEqual(record["status"], "ERROR")
         self.assertIsNone(record["price"])
 
