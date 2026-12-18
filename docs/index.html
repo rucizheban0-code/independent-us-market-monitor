@@ -75,14 +75,19 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <div>报价时间与采集时间分开记录；错误或缺失数据不会伪装成有效报价。</div>
 </footer></main>
 <script>
-let all=[];\nlet activeBuyTab="waiting";\nlet buyData={stocks:[],levered:[],rejectedCount:0};
-const savedFilter=sessionStorage.getItem("monitor_filter")||"";
-const savedSort=sessionStorage.getItem("monitor_sort")||"volume";
+let all=[];
+let activeBuyTab="waiting";
+let buyData={stocks:[],levered:[],rejectedCount:0};
+function safeGet(key,fallback){try{return sessionStorage.getItem(key)||fallback}catch(_){return fallback}}
+function safeSet(key,value){try{sessionStorage.setItem(key,value)}catch(_){}}
+const savedFilter=safeGet("monitor_filter","");
+const savedSort=safeGet("monitor_sort","volume");
 document.getElementById("filter").value=savedFilter;
 document.getElementById("sort").value=savedSort;
 const fmt=(v,d=2)=>v==null?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d});
 const zhNames={
-SPCX:"特殊目的收购公司",WULF:"TeraWulf（比特币矿业）",BAC:"美国银行",NU:"Nu控股（数字银行）",F:"福特汽车",PFE:"辉瑞",NFLX:"奈飞",NKE:"耐克",\nSPY:"标普500指数ETF",QQQ:"纳斯达克100指数ETF",DIA:"道琼斯指数ETF",IWM:"罗素2000小盘股ETF",
+SPCX:"特殊目的收购公司",WULF:"TeraWulf（比特币矿业）",BAC:"美国银行",NU:"Nu控股（数字银行）",F:"福特汽车",PFE:"辉瑞",NFLX:"奈飞",NKE:"耐克",
+SPY:"标普500指数ETF",QQQ:"纳斯达克100指数ETF",DIA:"道琼斯指数ETF",IWM:"罗素2000小盘股ETF",
 AAPL:"苹果",MSFT:"微软",NVDA:"英伟达",AMZN:"亚马逊",GOOGL:"谷歌A",META:"Meta（脸书母公司）",TSLA:"特斯拉",AVGO:"博通",AMD:"超威半导体",
 AAOI:"应用光电",AAOX:"AAOI两倍杠杆ETF",
 TQQQ:"纳指100三倍做多",SQQQ:"纳指100三倍做空",SOXL:"半导体三倍做多",SOXS:"半导体三倍做空",
@@ -133,8 +138,8 @@ function render(){
  const moverSeen=new Set(); const movers=all.filter(x=>{if(x.status!=="OK"||!(x.change_pct>0)||/warrant|unit|rights/i.test(x.name||"")||moverSeen.has(x.symbol))return false;moverSeen.add(x.symbol);return true}).sort((a,b)=>b.change_pct-a.change_pct).slice(0,5);
  document.getElementById("movers").innerHTML=movers.map(x=>'<tr><td><b>'+x.symbol+'</b><div class="muted">'+zhName(x)+'</div><div class="muted">'+exposureLabel(x)+'</div></td><td>'+fmt(x.price,4)+'</td><td class="up">+'+fmt(x.change_pct)+'%</td><td>'+(x.exchange||"—")+'</td></tr>').join("")||'<tr><td colspan="4">暂无可用涨幅数据</td></tr>';
 }
-document.getElementById("filter").addEventListener("input",e=>{sessionStorage.setItem("monitor_filter",e.target.value);render()});
-document.getElementById("sort").addEventListener("change",e=>{sessionStorage.setItem("monitor_sort",e.target.value);render()});
+document.getElementById("filter").addEventListener("input",e=>{safeSet("monitor_filter",e.target.value);render()});
+document.getElementById("sort").addEventListener("change",e=>{safeSet("monitor_sort",e.target.value);render()});
 setInterval(()=>location.reload(),60000);
 fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(d=>{
  all=d.quotes||[];
