@@ -79,7 +79,7 @@ def parse_sina_response(text: str, symbols: list[str], metadata: dict[str, dict]
     metadata = metadata or {}
     wanted = {s.lower(): s for s in symbols}
     parsed: dict[str, dict] = {}
-    pattern = re.compile(r'var\\s+hq_str_gb_([A-Za-z0-9]+)\\s*=\\s*"([^"]*)"')
+    pattern = re.compile(r'var\s+hq_str_gb_([A-Za-z0-9]+)\s*=\s*"([^"]*)"')
     for match in pattern.finditer(text):
         key, raw = match.group(1).lower(), match.group(2)
         symbol = wanted.get(key)
