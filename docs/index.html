@@ -14,7 +14,7 @@ input{background:var(--panel);color:var(--text);border:1px solid var(--line);bor
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:11px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto}.up{color:var(--green)}.down{color:var(--red)}.warn{color:var(--amber)}
 footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
-@media(max-width:520px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.card{padding:9px}.value{font-size:17px}main{padding:14px 10px}.top{align-items:flex-start}}
+@media(max-width:520px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.card{padding:9px}.value{font-size:17px}main{padding:14px 10px}.top{align-items:flex-start}table{font-size:12px;table-layout:fixed}th,td{padding:8px 4px;white-space:nowrap}#quotesPanel th:nth-child(2),#quotesPanel td:nth-child(2),#quotesPanel th:nth-child(5),#quotesPanel td:nth-child(5),#quotesPanel th:nth-child(6),#quotesPanel td:nth-child(6){display:none}#quotesPanel th:nth-child(1),#quotesPanel td:nth-child(1){width:42%}#quotesPanel th:nth-child(3),#quotesPanel td:nth-child(3){width:29%}#quotesPanel th:nth-child(4),#quotesPanel td:nth-child(4){width:29%}#moversPanel th:nth-child(4),#moversPanel td:nth-child(4){display:none}#moversPanel th:nth-child(1),#moversPanel td:nth-child(1){width:38%}#moversPanel th:nth-child(2),#moversPanel td:nth-child(2){width:31%}#moversPanel th:nth-child(3),#moversPanel td:nth-child(3){width:31%}}
 </style></head>
 <body><main>
 <div class="top"><div><h1>独立美股盯盘看板</h1><div class="sub">独立研究系统 · 公开行情源 · 手机版</div></div><div class="lock">全局禁止实盘执行</div></div>
@@ -38,8 +38,8 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <div class="panel"><table><thead><tr><th>标的</th><th>历史样本</th><th>相似状态数</th><th>后1日中位</th><th>后5日中位</th><th>后20日中位</th></tr></thead><tbody id="historyRows"><tr><td colspan="6">等待历史数据首次采集</td></tr></tbody></table></div>
 <div class="top"><h2>市场观察列表</h2><span class="muted" id="source">数据源：等待数据</span></div>
 <div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="volume" selected>按成交量从高到低（默认）</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="symbol">按代码排序</option></select><span class="muted" id="status">正在读取数据…</span></div>
-<h2>市场异动 · 涨幅前五</h2><div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
-<div class="panel"><table><thead><tr><th>代码</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>成交量</th><th>状态</th></tr></thead><tbody id="rows"><tr><td colspan="5" style="text-align:center;color:#91a2b8">尚无有效行情快照</td></tr></tbody></table></div>
+<h2>市场异动 · 涨幅前五</h2><div class="panel" id="moversPanel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
+<div class="panel" id="quotesPanel"><table><thead><tr><th>代码</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>成交量</th><th>状态</th></tr></thead><tbody id="rows"><tr><td colspan="5" style="text-align:center;color:#91a2b8">尚无有效行情快照</td></tr></tbody></table></div>
 <footer>
 <div>数据说明：证券池来自 Nasdaq Trader 公开证券目录及补充名录，保留重点观察标的；行情优先尝试新浪批量接口，缺口由 Yahoo Finance 补充。两者均非交易所直连行情，可能延迟、限流或中断；实际覆盖以本轮成功报价及数据时间戳为准。</div>
 <div>研究观察用途，不构成投资建议。系统不连接券商账户，不保存交易凭证，不具备下单能力。</div>
