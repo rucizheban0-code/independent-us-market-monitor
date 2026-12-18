@@ -42,7 +42,7 @@ def parse_nasdaq_traded(text: str) -> list[dict]:
             continue
         if row.get("Nasdaq Traded", "Y").strip().upper() != "Y":
             continue
-        exchange = (row.get("Listing Exchange") or "Q").strip().upper()
+        exchange = (row.get("Listing Exchange") or row.get("Market Category") or "Q").strip().upper()
         out.append({"symbol": symbol, "name": (row.get("Security Name") or "").strip(),
                     "exchange": EXCHANGE_NAMES.get(exchange, exchange), "source": "Nasdaq Trader symbol directory",
                     "etf": (row.get("ETF") or "N").strip().upper() == "Y"})
