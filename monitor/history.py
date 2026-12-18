@@ -206,25 +206,32 @@ def persist_to_github():
 def main():
     store=load_store()
     symbols=load_symbols()
-    ok=[]; errors={}
+    ok=[]; errors={}; changed_symbols=0
     for symbol in symbols:
         try:
-            before=len(store["symbols"].get(symbol,[]))
-            rows=fetch_daily(symbol,store["symbols"].get(symbol,[]))
+            previous_rows=store["symbols"].get(symbol,[])
+            rows=fetch_daily(symbol,previous_rows)
+            if rows != previous_rows:
+                changed_symbols += 1
             store["symbols"][symbol]=rows
-            ok.append({"symbol":symbol,"rows":len(rows),"new_rows":len(rows)-before})
+            ok.append({"symbol":symbol,"rows":len(rows),"new_rows":max(0,len(rows)-len(previous_rows))})
         except Exception as exc:
             errors[symbol]=f"{type(exc).__name__}: {str(exc)[:160]}"
-    store["updated_at"]=utc_now()
-    write_store(store)
+    # Avoid a repository commit every 30 minutes when daily OHLCV has not changed.
+    if changed_symbols:
+        store["updated_at"]=utc_now()
+        write_store(store)
+        commit=persist_to_github()
+    else:
+        commit="SKIPPED_NO_DATA_CHANGE"
     report=analog_report(store)
-    report["collection"]={"requested":len(symbols),"successful":len(ok),"failed":len(errors),"symbols":ok,"errors":errors}
+    report["collection"]={"requested":len(symbols),"successful":len(ok),"failed":len(errors),
+                          "changed_symbols":changed_symbols,"symbols":ok,"errors":errors}
     REPORT.parent.mkdir(parents=True,exist_ok=True)
     REPORT.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    commit=persist_to_github()
     print(json.dumps({"history_symbols":len(ok),"failed":len(errors),"rows":sum(x["rows"] for x in ok),
-        "new_rows":sum(x["new_rows"] for x in ok),"analog_symbols":report["symbol_count"],"persistence":commit,
-        "errors":errors},ensure_ascii=False))
+        "new_rows":sum(x["new_rows"] for x in ok),"changed_symbols":changed_symbols,
+        "analog_symbols":report["symbol_count"],"persistence":commit,"errors":errors},ensure_ascii=False))
     return 0 if ok else 1
 
 if __name__=="__main__":
