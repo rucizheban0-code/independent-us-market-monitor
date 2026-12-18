@@ -3,6 +3,7 @@
 from __future__ import annotations
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -21,14 +22,24 @@ HEADERS = {
 }
 SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,19}$")
 
-def request_page(exchange: str, offset: int, limit: int = 5000) -> dict:
+def request_page(exchange: str, offset: int, limit: int = 1000) -> dict:
     query = urllib.parse.urlencode({
         "tableonly": "true", "limit": str(limit), "offset": str(offset),
         "exchange": exchange, "download": "true"
     })
     req = urllib.request.Request(BASE + "?" + query, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=25) as response:
-        return json.loads(response.read().decode("utf-8"))
+    last_error = None
+    for attempt, delay in enumerate((0, 2, 5), start=1):
+        if delay:
+            time.sleep(delay)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            last_error = exc
+            if attempt == 3:
+                raise
+    raise last_error
 
 def extract_rows(payload: dict) -> list[dict]:
     data = payload.get("data") or {}
