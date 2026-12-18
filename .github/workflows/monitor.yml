@@ -8,7 +8,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -21,30 +21,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+      # The repository uses SHA-256 Git objects. The hosted runner's Git client
+      # expects SHA-1, so fetch the source archive instead of using git checkout.
+      - name: Download source archive
+        run: |
+          mkdir -p source
+          curl --fail --location --retry 3 \
+            https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/refs/heads/main \
+            | tar -xz --strip-components=1 -C source
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Run unit tests
+        working-directory: source
         run: python -m unittest discover -s tests -v
       - name: Collect public market snapshots
+        working-directory: source
         run: python monitor/collector.py
-      - name: Commit refreshed market data
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "chore(data): refresh public market snapshot"
-          file_pattern: docs/data/market.json
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: source/docs
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
