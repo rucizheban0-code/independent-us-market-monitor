@@ -21,13 +21,16 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <section class="grid">
 <div class="card"><div class="label">行情覆盖</div><div class="value" id="coverage">—</div></div>
 <div class="card"><div class="label">有效报价</div><div class="value" id="success">—</div></div>
-<div class="card"><div class="label">数据更新时间</div><div class="value" style="font-size:13px" id="updated">等待采集</div></div>\n<div class="card"><div class="label">证券池规模</div><div class="value" id="universe">—</div></div>\n<div class="card"><div class="label">采集成功率</div><div class="value" id="successRate">—</div></div>
+<div class="card"><div class="label">数据更新时间</div><div class="value" style="font-size:13px" id="updated">等待采集</div></div>
+<div class="card"><div class="label">证券池规模</div><div class="value" id="universe">—</div></div>
+<div class="card"><div class="label">采集成功率</div><div class="value" id="successRate">—</div></div>
 </section>
 <div class="top"><h2>市场观察列表</h2><span class="muted" id="source">数据源：等待数据</span></div>
-<div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="symbol">按代码排序</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="volume">成交量从高到低</option></select><span class="muted" id="status">正在读取数据…</span></div>\n<h2>市场异动 · 涨幅前五</h2><div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
+<div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="symbol">按代码排序</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="volume">成交量从高到低</option></select><span class="muted" id="status">正在读取数据…</span></div>
+<h2>市场异动 · 涨幅前五</h2><div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
 <div class="panel"><table><thead><tr><th>代码</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>成交量</th><th>状态</th></tr></thead><tbody id="rows"><tr><td colspan="5" style="text-align:center;color:#91a2b8">尚无有效行情快照</td></tr></tbody></table></div>
 <footer>
-<div>数据说明：证券池由 Nasdaq 公开筛选数据构建（NASDAQ、NYSE、NYSE American），并保留重点观察标的；实际覆盖以本轮采集成功数量为准。Yahoo Finance 公共接口可能延迟、限流或中断，不等同交易所直连实时行情。</div>
+<div>数据说明：证券池来自 Nasdaq Trader 公开证券目录及补充名录，保留重点观察标的；行情优先尝试新浪批量接口，缺口由 Yahoo Finance 补充。两者均非交易所直连行情，可能延迟、限流或中断；实际覆盖以本轮成功报价及数据时间戳为准。</div>
 <div>研究观察用途，不构成投资建议。系统不连接券商账户，不保存交易凭证，不具备下单能力。</div>
 <div>报价时间与采集时间分开记录；错误或缺失数据不会伪装成有效报价。</div>
 </footer></main>
@@ -43,7 +46,7 @@ function render(){
  else if(mode==="volume") list.sort((a,b)=>(b.volume??-Infinity)-(a.volume??-Infinity));
  else list.sort((a,b)=>a.symbol.localeCompare(b.symbol));
  document.getElementById("rows").innerHTML=list.slice(0,500).map(x=>'<tr><td><b>'+x.symbol+'</b><div class="muted">'+(x.name||"")+'</div></td><td>'+(x.exchange||"—")+'</td><td>'+(x.price==null?'—':fmt(x.price,4))+'</td><td class="'+(x.change_pct>0?'up':x.change_pct<0?'down':'')+'">'+(x.change_pct==null?'—':(x.change_pct>0?'+':'')+fmt(x.change_pct)+'%')+'</td><td>'+fmt(x.volume,0)+'</td><td class="'+(x.status==='OK'?'up':'warn')+'">'+(x.status==='OK'?'有效':'异常')+'</td></tr>').join("")||'<tr><td colspan="6">没有匹配标的</td></tr>';
- const movers=all.filter(x=>x.status==="OK"&&x.change_pct!=null).sort((a,b)=>b.change_pct-a.change_pct).slice(0,5);
+ const movers=all.filter(x=>x.status==="OK"&&x.change_pct>0&&!/warrant|unit|rights/i.test(x.name||"")).sort((a,b)=>b.change_pct-a.change_pct).slice(0,5);
  document.getElementById("movers").innerHTML=movers.map(x=>'<tr><td><b>'+x.symbol+'</b></td><td>'+fmt(x.price,4)+'</td><td class="up">+'+fmt(x.change_pct)+'%</td><td>'+(x.exchange||"—")+'</td></tr>').join("")||'<tr><td colspan="4">暂无可用涨幅数据</td></tr>';
 }
 document.getElementById("filter").addEventListener("input",render);
@@ -53,8 +56,8 @@ fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "
  document.getElementById("coverage").textContent=(d.coverage?.successful??0)+"/"+(d.coverage?.requested??0);
  document.getElementById("success").textContent=String(d.coverage?.successful??0);
  document.getElementById("updated").textContent=d.generated_at||"—";
- document.getElementById("source").textContent="数据源："+(d.source||"未知");
- document.getElementById("status").textContent="采集记录 "+all.length+" 条 · 并发 "+(d.coverage?.workers||"—");
+ document.getElementById("source").textContent="数据源优先级："+((d.source_priority||[]).join(" → ")||d.source||"未知");
+ document.getElementById("status").textContent="采集记录 "+all.length+" 条 · 新浪命中 "+(d.coverage?.sina_success??0)+" · Yahoo补缺 "+(d.coverage?.provider_counts?.["Yahoo Finance chart"]??0);
  document.getElementById("universe").textContent=String(d.coverage?.requested??all.length);
  document.getElementById("successRate").textContent=(d.coverage?.success_pct??0)+"%";
  render();
