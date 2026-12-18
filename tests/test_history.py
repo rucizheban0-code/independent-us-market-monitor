@@ -6,7 +6,7 @@ history=importlib.util.module_from_spec(spec); spec.loader.exec_module(history)
 
 class HistoricalAnalysisTests(unittest.TestCase):
     def test_features_need_twenty_prior_sessions(self):
-        rows=[{"close":100+i,"adjclose":100+i,"volume":1000+i,"timestamp":i,"date":str(i)} for i in range(20)]
+        rows=[{"close":100+i,"adjclose":100+i,"volume":1000+i,"timestamp":i,"date":str(i)} for i in range(21)]
         self.assertIsNone(history.features(rows,19))
         self.assertIsNotNone(history.features(rows,20))
     def test_analog_never_uses_unobserved_forward_rows(self):
