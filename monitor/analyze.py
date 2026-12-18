@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MARKET = ROOT / "docs" / "data" / "market.json"
 OUTPUT = ROOT / "docs" / "data" / "analysis.json"
-BENCHMARKS = ["SPY", "QQQ", "DIA", "IWM", "AAPL", "MSFT", "NVDA", "AMD", "AAOI",
+BENCHMARKS = ["SPY", "QQQ", "DIA", "IWM", "AAPL", "MSFT", "NVDA", "AMD", "AAOI", "AAOX",
               "TQQQ", "SQQQ", "SOXL", "SOXS", "UPRO", "SPXU", "BITX", "BITI"]
 
 def analyze_document(market: dict) -> dict:
