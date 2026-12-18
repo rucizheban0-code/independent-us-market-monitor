@@ -271,21 +271,32 @@ def main() -> int:
     sina_batches_attempted = 0
     sina_batches_success = 0
     sina_symbols = [s for s in symbols if SINA_SYMBOL_RE.fullmatch(s)]
-    for offset in range(0, len(sina_symbols), SINA_BATCH_SIZE):
-        batch = sina_symbols[offset:offset + SINA_BATCH_SIZE]
-        sina_batches_attempted += 1
-        found, error = fetch_sina_batch(batch, metadata)
+    sina_batches = [sina_symbols[i:i + SINA_BATCH_SIZE] for i in range(0, len(sina_symbols), SINA_BATCH_SIZE)]
+    sina_batches_attempted = len(sina_batches)
+    # Fetch independent universe chunks concurrently, then merge by symbol before
+    # any ranking/analysis. Keep concurrency bounded to avoid hammering the public endpoint.
+    sina_chunk_audit = []
+    with ThreadPoolExecutor(max_workers=min(4, MAX_WORKERS)) as pool:
+        futures = {pool.submit(fetch_sina_batch, batch, metadata): index
+                   for index, batch in enumerate(sina_batches)}
+        chunk_results = []
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                found, error = future.result()
+            except Exception as exc:
+                found, error = {}, f"{type(exc).__name__}: {str(exc)[:160]}"
+            chunk_results.append((index, found, error))
+    for index, found, error in sorted(chunk_results, key=lambda item: item[0]):
         if error:
-            sina_errors.append(error)
-            # A failed canary means this legacy endpoint is unavailable from this runner;
-            # do not waste time repeating the same failing request hundreds of times.
-            break
-        if not found:
-            sina_errors.append("empty Sina response on canary batch; endpoint may be retired or unsupported")
-            break
-        sina_batches_success += 1
+            sina_errors.append(f"chunk_{index}: {error}")
+            sina_chunk_audit.append({"chunk": index, "requested": len(sina_batches[index]),
+                                     "received": 0, "status": "ERROR"})
+            continue
         quotes_by_symbol.update(found)
-        time.sleep(0.12)
+        sina_batches_success += 1
+        sina_chunk_audit.append({"chunk": index, "requested": len(sina_batches[index]),
+                                 "received": len(found), "status": "OK" if found else "EMPTY"})
 
     # Cross-check curated high-priority symbols against Yahoo even when Sina returned
     # a quote. Choose by provider event timestamp, not by fetch/observation time.
@@ -398,7 +409,7 @@ def main() -> int:
                      "noncore_skipped": noncore_skipped_count, "special_instruments": special_instruments,
                      "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
                      "yahoo_fallback_requested": len(missing), "yahoo_fallback_attempted": yahoo_attempted,
-                     "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
+                     "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,\n                     "sina_parallel_workers": min(4, MAX_WORKERS), "sina_chunk_audit": sina_chunk_audit,
                      "yahoo_rate_limit_circuit_open": rate_limited, "priority_timestamp_arbitrated": timestamp_arbitrated,
                      "provider_counts": provider_counts, "error_counts": error_counts, "error_http_status_counts": error_http_status_counts, "error_instrument_counts": error_instrument_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
