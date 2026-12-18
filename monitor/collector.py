@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Concurrent public Yahoo chart collector; quotes may be delayed and are not exchange-direct."""
+"""Sina batch-first US quotes with Yahoo chart fallback.
+
+Sina's legacy public endpoint is best-effort and not an SLA-backed feed. Each
+record carries its actual provider and provider timestamp; Yahoo is used only
+for symbols not returned by Sina.
+"""
 from __future__ import annotations
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -10,13 +16,17 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "monitor" / "config.json"
 UNIVERSE = ROOT / "docs" / "data" / "universe.json"
 OUTPUT = ROOT / "docs" / "data" / "market.json"
-BASE = "https://query1.finance.yahoo.com/v8/finance/chart/"
-MAX_WORKERS = max(1, min(40, int(os.environ.get("QUOTE_WORKERS", "24"))))
+YAHOO_BASE = "https://query1.finance.yahoo.com/v8/finance/chart/"
+SINA_BASE = "https://hq.sinajs.cn/list="
+MAX_WORKERS = max(1, min(8, int(os.environ.get("QUOTE_WORKERS", "4"))))
+SINA_BATCH_SIZE = 80
+SINA_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,7}$")
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -42,9 +52,70 @@ def load_symbols() -> tuple[list[str], dict[str, dict]]:
             symbols.append(symbol)
     return list(dict.fromkeys(symbols)), metadata
 
-def fetch_quote(symbol: str, meta: dict | None = None) -> dict:
-    url = BASE + urllib.parse.quote(symbol, safe="") + "?range=1d&interval=1m"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.2"})
+def _num(value):
+    try:
+        value = str(value).strip().replace(",", "")
+        if not value or value in {"--", "-", "N/A"}:
+            return None
+        result = float(value)
+        return result if result == result and abs(result) != float("inf") else None
+    except (TypeError, ValueError):
+        return None
+
+def _sina_timestamp(value):
+    try:
+        dt = datetime.strptime(value.strip(), "%Y-%m-%d %H:%M:%S")
+        return dt.replace(tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    except Exception:
+        return None
+
+def parse_sina_response(text: str, symbols: list[str], metadata: dict[str, dict] | None = None) -> dict[str, dict]:
+    """Parse hq_str_gb_SYMBOL assignments; return only validated positive prices."""
+    metadata = metadata or {}
+    wanted = {s.lower(): s for s in symbols}
+    parsed: dict[str, dict] = {}
+    pattern = re.compile(r'var\\s+hq_str_gb_([A-Za-z0-9]+)\\s*=\\s*"([^"]*)"')
+    for match in pattern.finditer(text):
+        key, raw = match.group(1).lower(), match.group(2)
+        symbol = wanted.get(key)
+        if not symbol:
+            continue
+        fields = raw.split(",")
+        if len(fields) < 11:
+            continue
+        price = _num(fields[1])
+        if price is None or price <= 0:
+            continue
+        meta = metadata.get(symbol, {})
+        parsed[symbol] = {
+            "symbol": symbol, "name": meta.get("name") or fields[0],
+            "exchange": meta.get("exchange"), "price": price,
+            "change_pct": _num(fields[2]), "provider_timestamp": _sina_timestamp(fields[3]),
+            "open": _num(fields[5]), "high": _num(fields[6]), "low": _num(fields[7]),
+            "volume": _num(fields[10]), "provider": "Sina hq.sinajs.cn",
+            "observed_at": utc_now(), "currency": "USD", "market_state": None, "status": "OK"
+        }
+    return parsed
+
+def fetch_sina_batch(symbols: list[str], metadata: dict[str, dict]) -> tuple[dict[str, dict], str | None]:
+    codes = [f"gb_{s.lower()}" for s in symbols]
+    url = SINA_BASE + urllib.parse.quote(",".join(codes), safe=",")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.3",
+        "Referer": "https://finance.sina.com.cn/",
+        "Accept": "*/*"
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=18) as response:
+            raw = response.read()
+        text = raw.decode("gbk", errors="replace")
+        return parse_sina_response(text, symbols, metadata), None
+    except Exception as exc:
+        return {}, f"{type(exc).__name__}: {str(exc)[:160]}"
+
+def fetch_yahoo_quote(symbol: str, meta: dict | None = None) -> dict:
+    url = YAHOO_BASE + urllib.parse.quote(symbol, safe="") + "?range=1d&interval=1m"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.3"})
     observed_at = utc_now()
     try:
         with urllib.request.urlopen(req, timeout=12) as response:
@@ -70,8 +141,7 @@ def fetch_quote(symbol: str, meta: dict | None = None) -> dict:
             return values[idx] if idx < len(values) else None
         return {
             "symbol": symbol, "name": (meta or {}).get("name"),
-            "exchange": (meta or {}).get("exchange"),
-            "price": round(float(price), 6),
+            "exchange": (meta or {}).get("exchange"), "price": round(float(price), 6),
             "change_pct": round(change_pct, 4) if change_pct is not None else None,
             "open": at("open"), "high": at("high"), "low": at("low"),
             "volume": volumes[idx] if idx < len(volumes) else None,
@@ -82,42 +152,70 @@ def fetch_quote(symbol: str, meta: dict | None = None) -> dict:
     except Exception as exc:
         return {
             "symbol": symbol, "name": (meta or {}).get("name"),
-            "exchange": (meta or {}).get("exchange"),
-            "price": None, "change_pct": None, "volume": None,
-            "provider": "Yahoo Finance chart", "provider_timestamp": None,
-            "observed_at": observed_at, "status": "ERROR",
-            "error": f"{type(exc).__name__}: {str(exc)[:180]}"
+            "exchange": (meta or {}).get("exchange"), "price": None,
+            "change_pct": None, "volume": None, "provider": "Yahoo Finance chart",
+            "provider_timestamp": None, "observed_at": observed_at,
+            "status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:180]}"
         }
 
 def main() -> int:
     symbols, metadata = load_symbols()
     started = time.monotonic()
-    quotes: list[dict] = []
+    quotes_by_symbol: dict[str, dict] = {}
+    sina_errors = []
+    sina_symbols = [s for s in symbols if SINA_SYMBOL_RE.fullmatch(s)]
+    for offset in range(0, len(sina_symbols), SINA_BATCH_SIZE):
+        batch = sina_symbols[offset:offset + SINA_BATCH_SIZE]
+        found, error = fetch_sina_batch(batch, metadata)
+        quotes_by_symbol.update(found)
+        if error:
+            sina_errors.append(error)
+        # Small inter-batch pause reduces burst pressure on the public endpoint.
+        time.sleep(0.12)
+
+    missing = [s for s in symbols if s not in quotes_by_symbol]
+    yahoo_results = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        futures = {pool.submit(fetch_quote, symbol, metadata.get(symbol)): symbol for symbol in symbols}
+        futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in missing}
         for future in as_completed(futures):
             symbol = futures[future]
             try:
-                quotes.append(future.result())
+                yahoo_results.append(future.result())
             except Exception as exc:
-                quotes.append({"symbol": symbol, "price": None, "change_pct": None,
-                    "volume": None, "status": "ERROR", "provider": "Yahoo Finance chart",
-                    "observed_at": utc_now(), "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+                yahoo_results.append({"symbol":symbol,"price":None,"change_pct":None,"volume":None,
+                    "status":"ERROR","provider":"Yahoo Finance chart","observed_at":utc_now(),
+                    "error":f"{type(exc).__name__}: {str(exc)[:180]}"})
+    for record in yahoo_results:
+        quotes_by_symbol[record["symbol"]] = record
+
+    quotes = [quotes_by_symbol[s] for s in symbols if s in quotes_by_symbol]
     quotes.sort(key=lambda x: x["symbol"])
     ok = sum(q.get("status") == "OK" for q in quotes)
-    failed = len(quotes) - ok
+    failed = len(symbols) - ok
+    provider_counts = {}
+    for q in quotes:
+        provider_counts[q.get("provider", "unknown")] = provider_counts.get(q.get("provider", "unknown"), 0) + 1
+    error_counts = {}
+    for q in quotes:
+        if q.get("status") != "OK":
+            key = (q.get("error") or "unknown").split(":")[0]
+            error_counts[key] = error_counts.get(key, 0) + 1
     document = {
-        "schema_version": 2, "generated_at": utc_now(),
-        "source": "Yahoo Finance public chart endpoint (delayed/availability varies)",
-        "universe_source": "Nasdaq public screener + curated priority symbols",
+        "schema_version": 3, "generated_at": utc_now(),
+        "source_priority": ["Sina hq.sinajs.cn (batch best-effort)", "Yahoo Finance chart (fallback)"],
+        "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"requested": len(symbols), "successful": ok, "failed": failed,
                      "success_pct": round(ok / len(symbols) * 100, 2) if symbols else 0,
+                     "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
+                     "yahoo_fallback_requested": len(missing),
+                     "provider_counts": provider_counts, "error_counts": error_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
+        "sina_batch_errors": sina_errors[:10],
         "execution_authorized": False, "quotes": quotes
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"quotes requested={len(symbols)} successful={ok} failed={failed} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
+    print(f"quotes requested={len(symbols)} successful={ok} failed={failed} success_pct={document['coverage']['success_pct']} providers={provider_counts} errors={error_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
     return 0 if symbols and ok else 1
 
 if __name__ == "__main__":
