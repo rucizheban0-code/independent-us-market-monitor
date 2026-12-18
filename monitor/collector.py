@@ -168,30 +168,62 @@ def main() -> int:
     started = time.monotonic()
     quotes_by_symbol: dict[str, dict] = {}
     sina_errors = []
+    sina_batches_attempted = 0
+    sina_batches_success = 0
     sina_symbols = [s for s in symbols if SINA_SYMBOL_RE.fullmatch(s)]
     for offset in range(0, len(sina_symbols), SINA_BATCH_SIZE):
         batch = sina_symbols[offset:offset + SINA_BATCH_SIZE]
+        sina_batches_attempted += 1
         found, error = fetch_sina_batch(batch, metadata)
-        quotes_by_symbol.update(found)
         if error:
             sina_errors.append(error)
-        # Small inter-batch pause reduces burst pressure on the public endpoint.
+            # A failed canary means this legacy endpoint is unavailable from this runner;
+            # do not waste time repeating the same failing request hundreds of times.
+            break
+        if not found:
+            sina_errors.append("empty Sina response on canary batch; endpoint may be retired or unsupported")
+            break
+        sina_batches_success += 1
+        quotes_by_symbol.update(found)
         time.sleep(0.12)
 
     missing = [s for s in symbols if s not in quotes_by_symbol]
     yahoo_results = []
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in missing}
-        for future in as_completed(futures):
-            symbol = futures[future]
-            try:
-                yahoo_results.append(future.result())
-            except Exception as exc:
-                yahoo_results.append({"symbol":symbol,"price":None,"change_pct":None,"volume":None,
-                    "status":"ERROR","provider":"Yahoo Finance chart","observed_at":utc_now(),
-                    "error":f"{type(exc).__name__}: {str(exc)[:180]}"})
+    yahoo_attempted = 0
+    rate_limited = False
+    # Process bounded chunks. If Yahoo starts returning 429s, open a circuit
+    # instead of hammering it with thousands of doomed requests.
+    for offset in range(0, len(missing), 120):
+        batch = missing[offset:offset + 120]
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+            futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in batch}
+            batch_results = []
+            for future in as_completed(futures):
+                symbol = futures[future]
+                try:
+                    batch_results.append(future.result())
+                except Exception as exc:
+                    batch_results.append({"symbol":symbol,"price":None,"change_pct":None,"volume":None,
+                        "status":"ERROR","provider":"Yahoo Finance chart","observed_at":utc_now(),
+                        "error":f"{type(exc).__name__}: {str(exc)[:180]}"})
+        yahoo_attempted += len(batch_results)
+        yahoo_results.extend(batch_results)
+        rate_429 = sum("429" in (r.get("error") or "") for r in batch_results)
+        if len(batch_results) >= 12 and rate_429 / len(batch_results) >= 0.30:
+            rate_limited = True
+            break
     for record in yahoo_results:
         quotes_by_symbol[record["symbol"]] = record
+    if rate_limited:
+        attempted_symbols = {r["symbol"] for r in yahoo_results}
+        for symbol in missing:
+            if symbol not in attempted_symbols:
+                yahoo_results.append({"symbol":symbol,"name":metadata.get(symbol,{}).get("name"),
+                    "exchange":metadata.get(symbol,{}).get("exchange"),"price":None,"change_pct":None,
+                    "volume":None,"provider":"Yahoo Finance chart","provider_timestamp":None,
+                    "observed_at":utc_now(),"status":"SKIPPED_RATE_LIMIT_CIRCUIT",
+                    "error":"Yahoo HTTP 429 circuit breaker opened"})
+                quotes_by_symbol[symbol] = yahoo_results[-1]
 
     quotes = [quotes_by_symbol[s] for s in symbols if s in quotes_by_symbol]
     quotes.sort(key=lambda x: x["symbol"])
@@ -212,7 +244,7 @@ def main() -> int:
         "coverage": {"requested": len(symbols), "successful": ok, "failed": failed,
                      "success_pct": round(ok / len(symbols) * 100, 2) if symbols else 0,
                      "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
-                     "yahoo_fallback_requested": len(missing),
+                     "yahoo_fallback_requested": len(missing), "yahoo_fallback_attempted": yahoo_attempted,\n                     "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,\n                     "yahoo_rate_limit_circuit_open": rate_limited,
                      "provider_counts": provider_counts, "error_counts": error_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
         "sina_batch_errors": sina_errors[:10],
