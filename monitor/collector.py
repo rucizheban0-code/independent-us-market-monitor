@@ -27,6 +27,28 @@ SINA_BASE = "https://hq.sinajs.cn/list="
 MAX_WORKERS = max(1, min(8, int(os.environ.get("QUOTE_WORKERS", "4"))))
 SINA_BATCH_SIZE = 300
 SINA_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,7}$")
+SPECIAL_SECURITY_RE = re.compile(r"\\b(warrant|warrants|unit|units|right|rights|preferred|preference|pfd|debenture|debentures|subordinated|notes due|trust preference|trust preferred)\\b", re.I)
+
+def classify_instrument(name: str | None, etf: bool | None = None) -> str:
+    if etf is True:
+        return "ETF"
+    text = name or ""
+    if re.search(r"\\b(warrant|warrants)\\b", text, re.I):
+        return "WARRANT"
+    if re.search(r"\\b(unit|units)\\b", text, re.I):
+        return "UNIT"
+    if re.search(r"\\b(right|rights)\\b", text, re.I):
+        return "RIGHT"
+    if re.search(r"\\b(preferred|preference|pfd)\\b", text, re.I):
+        return "PREFERRED"
+    if re.search(r"\\b(debenture|debentures|subordinated|notes due|trust preference|trust preferred)\\b", text, re.I):
+        return "DEBT"
+    return "EQUITY" if text else "UNKNOWN"
+
+def instrument_fields(meta: dict, name: str | None = None) -> dict:
+    resolved_name = name or meta.get("name")
+    kind = classify_instrument(resolved_name, meta.get("etf"))
+    return {"instrument_type": kind, "quote_eligible": kind in {"EQUITY", "ETF"}, "etf": meta.get("etf")}
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -70,7 +92,7 @@ def _num(value):
 def _sina_timestamp(value):
     try:
         dt = datetime.strptime(value.strip(), "%Y-%m-%d %H:%M:%S")
-        return dt.replace(tzinfo=ZoneInfo("America/New_York")).astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        return dt.replace(tzinfo=ZoneInfo("Asia/Shanghai")).astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     except Exception:
         return None
 
