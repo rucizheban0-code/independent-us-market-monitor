@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p source
           curl --fail --location --retry 3 \
-            https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/refs/heads/main \
+            https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA} \
             | tar -xz --strip-components=1 -C source
       - name: Set up Python
         uses: actions/setup-python@v5
