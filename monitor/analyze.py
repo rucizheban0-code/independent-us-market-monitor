@@ -23,6 +23,26 @@ def analyze_document(market: dict) -> dict:
     flat = [q for q in core if q["change_pct"] == 0]
     coverage = round(len(core) / core_requested * 100, 2) if core_requested else 0
     changes = [q["change_pct"] for q in core]
+    quote_ages = []
+    future_timestamps = 0
+    try:
+        snapshot_dt = datetime.fromisoformat(str(market.get("generated_at", "")).replace("Z", "+00:00"))
+    except ValueError:
+        snapshot_dt = None
+    if snapshot_dt:
+        for q in core:
+            raw_ts = q.get("provider_timestamp")
+            if not raw_ts:
+                continue
+            try:
+                quote_dt = datetime.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
+                age = (snapshot_dt - quote_dt).total_seconds()
+                if age < -60:
+                    future_timestamps += 1
+                else:
+                    quote_ages.append(max(0, age))
+            except ValueError:
+                continue
     liquid = [q for q in core if (q.get("price") or 0) >= 1 and (q.get("volume") or 0) >= 100000]
     leaders = sorted(liquid, key=lambda q: q["change_pct"], reverse=True)[:10]
     laggards = sorted(liquid, key=lambda q: q["change_pct"])[:10]
@@ -42,6 +62,11 @@ def analyze_document(market: dict) -> dict:
             "core_requested": core_requested, "core_successful": len(core),
             "core_success_pct": coverage, "special_instruments": special_count,
             "gate": "PASS" if coverage >= 95 else "PARTIAL"
+        },
+        "time_quality": {
+            "median_quote_age_seconds": round(statistics.median(quote_ages), 1) if quote_ages else None,
+            "future_timestamp_count": future_timestamps,
+            "timestamp_integrity": "PASS" if future_timestamps == 0 and quote_ages else "CHECK"
         },
         "breadth": {
             "up": len(up), "down": len(down), "flat": len(flat),
