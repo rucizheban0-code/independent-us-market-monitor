@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Maintain a compact, auditable daily OHLCV history and historical analog report.
+
+Yahoo chart is a best-effort public source, not an exchange-direct feed. This
+module stores split/dividend-adjusted close alongside raw OHLCV and timestamps.
+"""
+from __future__ import annotations
+import base64, gzip, json, math, os, statistics, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "monitor" / "config.json"
+UNIVERSE = ROOT / "docs" / "data" / "universe.json"
+STORE = ROOT / "docs" / "data" / "history_daily.json.gz"
+REPORT = ROOT / "docs" / "data" / "history_analysis.json"
+API = "https://query1.finance.yahoo.com/v8/finance/chart/"
+GITHUB_API = "https://api.github.com"
+USER_AGENT = "Mozilla/5.0 independent-us-market-monitor/0.4"
+HORIZONS = (1, 5, 20)
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+def load_symbols():
+    cfg=json.loads(CONFIG.read_text(encoding="utf-8"))
+    priority=[str(x).upper() for x in cfg.get("priority_symbols", [])]
+    # Historical depth starts with the curated core; full-market breadth is expanded later.
+    return list(dict.fromkeys(priority))
+
+def load_store():
+    if not STORE.exists():
+        return {"schema_version":1,"updated_at":None,"symbols":{}}
+    with gzip.open(STORE,"rt",encoding="utf-8") as f:
+        obj=json.load(f)
+    if obj.get("schema_version") != 1 or not isinstance(obj.get("symbols"),dict):
+        raise ValueError("unsupported or corrupt historical store")
+    return obj
+
+def fetch_daily(symbol, existing):
+    rows=existing or []
+    last_ts=max((int(r.get("timestamp",0)) for r in rows),default=0)
+    now=int(time.time())
+    start=last_ts-7*86400 if last_ts else now-int(10*365.25*86400)
+    query=f"?period1={max(0,start)}&period2={now}&interval=1d&events=div%2Csplits&includeAdjustedClose=true"
+    req=urllib.request.Request(API+urllib.parse.quote(symbol,safe="")+query,headers={"User-Agent":USER_AGENT})
+    with urllib.request.urlopen(req,timeout=20) as response:
+        payload=json.loads(response.read().decode("utf-8"))
+    result=(payload.get("chart",{}).get("result") or [None])[0]
+    if not result:
+        err=payload.get("chart",{}).get("error")
+        raise ValueError(str(err or "empty chart result"))
+    timestamps=result.get("timestamp") or []
+    quote=(result.get("indicators",{}).get("quote") or [{}])[0]
+    adj=(result.get("indicators",{}).get("adjclose") or [{}])[0].get("adjclose") or []
+    events=result.get("events",{})
+    splits=events.get("splits",{})
+    dividends=events.get("dividends",{})
+    merged={int(r["timestamp"]):r for r in rows if r.get("timestamp")}
+    for i,ts in enumerate(timestamps):
+        def at(key):
+            values=quote.get(key) or []
+            return values[i] if i<len(values) else None
+        close=at("close")
+        if close is None: continue
+        dt=datetime.fromtimestamp(int(ts),timezone.utc)
+        merged[int(ts)]={
+            "timestamp":int(ts),"date":dt.strftime("%Y-%m-%d"),
+            "open":at("open"),"high":at("high"),"low":at("low"),
+            "close":close,"adjclose":adj[i] if i<len(adj) else close,
+            "volume":at("volume"),
+            "split":splits.get(str(ts)),
+            "dividend":dividends.get(str(ts))
+        }
+    return [merged[k] for k in sorted(merged)]
+
+def write_store(obj):
+    STORE.parent.mkdir(parents=True,exist_ok=True)
+    with gzip.open(STORE,"wt",encoding="utf-8",compresslevel=8) as f:
+        json.dump(obj,f,separators=(",",":"),ensure_ascii=False)
+
+def features(rows,i):
+    if i<20: return None
+    closes=[r.get("adjclose") or r.get("close") for r in rows]
+    vols=[r.get("volume") for r in rows]
+    c=closes[i]
+    if not c or any(x is None or x<=0 for x in closes[i-20:i+1]): return None
+    r5=(c/closes[i-5]-1)*100
+    r20=(c/closes[i-20]-1)*100
+    daily=[(closes[j]/closes[j-1]-1) for j in range(i-19,i+1) if closes[j-1]]
+    vol20=statistics.pstdev(daily)*math.sqrt(252)*100 if len(daily)>1 else None
+    vwindow=[v for v in vols[i-20:i] if isinstance(v,(int,float)) and v>0]
+    rvol=(vols[i]/statistics.mean(vwindow)) if vols[i] and vwindow else None
+    peak=max(closes[i-19:i+1])
+    dd=(c/peak-1)*100 if peak else None
+    return [r5,r20,vol20,rvol,dd]
+
+def analog_report(store):
+    per_symbol={}
+    for symbol,rows in store["symbols"].items():
+        rows=sorted(rows,key=lambda r:r["timestamp"])
+        if len(rows)<60: continue
+        current=features(rows,len(rows)-1)
+        if current is None: continue
+        candidates=[]
+        # Historical analogs must have all forward horizons observed before the current as-of date.
+        for i in range(20,len(rows)-20):
+            f=features(rows,i)
+            if f is None: continue
+            distances=[]
+            for a,b,scale in zip(current,f,[8,15,25,1.5,12]):
+                if a is None or b is None: continue
+                distances.append(((a-b)/scale)**2)
+            if len(distances)<4: continue
+            d=math.sqrt(sum(distances)/len(distances))
+            if d>2.5: continue
+            base=rows[i].get("adjclose") or rows[i].get("close")
+            future={}
+            for h in HORIZONS:
+                target=rows[i+h].get("adjclose") or rows[i+h].get("close")
+                future[str(h)]=round((target/base-1)*100,3) if base and target else None
+            candidates.append((d,rows[i]["date"],future))
+        candidates.sort(key=lambda x:x[0])
+        selected=candidates[:30]
+        horizons={}
+        for h in HORIZONS:
+            vals=[x[2][str(h)] for x in selected if x[2].get(str(h)) is not None]
+            horizons[str(h)]={
+                "n":len(vals),
+                "mean_return_pct":round(statistics.mean(vals),3) if vals else None,
+                "median_return_pct":round(statistics.median(vals),3) if vals else None,
+                "positive_pct":round(sum(v>0 for v in vals)/len(vals)*100,1) if vals else None
+            }
+        per_symbol[symbol]={
+            "as_of_date":rows[-1]["date"],"history_rows":len(rows),
+            "current_features":{"return_5d_pct":round(current[0],3),"return_20d_pct":round(current[1],3),
+                "annualized_volatility_20d_pct":round(current[2],3),"volume_ratio_20d":round(current[3],3) if current[3] is not None else None,
+                "drawdown_from_20d_high_pct":round(current[4],3)},
+            "analog_count":len(selected),"analogs": [{"date":x[1],"distance":round(x[0],3),"forward_returns_pct":x[2]} for x in selected[:10]],
+            "forward_outcomes":horizons
+        }
+    return {
+        "schema_version":1,"generated_at":utc_now(),"analysis_type":"historical_analog_research",
+        "source":"Yahoo Finance chart public endpoint; best-effort, not exchange-direct",
+        "symbol_count":len(per_symbol),"symbols":per_symbol,
+        "limitations":[
+            "历史相似样本是研究参照，不是预测概率或买卖信号。",
+            "当前先覆盖配置中的核心观察标的，不代表全市场历史覆盖。",
+            "调整收盘价用于收益比较；原始OHLCV另行保留。公司行动事件字段按源返回。",
+            "样本受数据源可用性、退市证券缺失和幸存者偏差影响；后续必须补充退市证券与独立样本外检验。",
+            "相似度阈值和特征尺度是初始研究参数，必须通过滚动样本外测试校准。"
+        ]
+    }
+
+def persist_to_github():
+    token=os.environ.get("GITHUB_TOKEN")
+    repo=os.environ.get("GITHUB_REPOSITORY")
+    if not token or not repo: return "SKIPPED_NO_GITHUB_TOKEN"
+    raw=STORE.read_bytes()
+    if len(raw)>80_000_000: raise ValueError("history store exceeds safe GitHub Contents API limit")
+    path="docs/data/history_daily.json.gz"
+    url=f"{GITHUB_API}/repos/{repo}/contents/{path}"
+    headers={"Authorization":f"Bearer {token}","Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":USER_AGENT}
+    req=urllib.request.Request(url,headers=headers)
+    sha=None
+    try:
+        with urllib.request.urlopen(req,timeout=20) as response:
+            current=json.loads(response.read().decode("utf-8"))
+            sha=current.get("sha")
+    except urllib.error.HTTPError as exc:
+        if exc.code!=404: raise
+    body={"message":"Update rolling daily OHLCV history","content":base64.b64encode(raw).decode("ascii")}
+    if sha: body["sha"]=sha
+    request=urllib.request.Request(url,data=json.dumps(body).encode(),headers={**headers,"Content-Type":"application/json"},method="PUT")
+    with urllib.request.urlopen(request,timeout=60) as response:
+        result=json.loads(response.read().decode("utf-8"))
+    return result.get("commit",{}).get("sha","COMMITTED")
+
+def main():
+    store=load_store()
+    symbols=load_symbols()
+    ok=[]; errors={}
+    for symbol in symbols:
+        try:
+            before=len(store["symbols"].get(symbol,[]))
+            rows=fetch_daily(symbol,store["symbols"].get(symbol,[]))
+            store["symbols"][symbol]=rows
+            ok.append({"symbol":symbol,"rows":len(rows),"new_rows":len(rows)-before})
+        except Exception as exc:
+            errors[symbol]=f"{type(exc).__name__}: {str(exc)[:160]}"
+    store["updated_at"]=utc_now()
+    write_store(store)
+    report=analog_report(store)
+    report["collection"]={"requested":len(symbols),"successful":len(ok),"failed":len(errors),"symbols":ok,"errors":errors}
+    REPORT.parent.mkdir(parents=True,exist_ok=True)
+    REPORT.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    commit=persist_to_github()
+    print(json.dumps({"history_symbols":len(ok),"failed":len(errors),"rows":sum(x["rows"] for x in ok),
+        "new_rows":sum(x["new_rows"] for x in ok),"analog_symbols":report["symbol_count"],"persistence":commit,
+        "errors":errors},ensure_ascii=False))
+    return 0 if ok else 1
+
+if __name__=="__main__":
+    raise SystemExit(main())
