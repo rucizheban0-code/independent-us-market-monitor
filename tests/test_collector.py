@@ -1,5 +1,7 @@
 import importlib.util
+import io
 import json
+from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -77,7 +79,7 @@ class CollectorTests(unittest.TestCase):
             "timestamp":[],
             "indicators":{"quote":[{"close":[None],"volume":[None]}]}
         }],"error":None}}
-        not_found = urllib.error.HTTPError("https://query1.finance.yahoo.com/",404,"Not Found",None,None)
+        not_found = HTTPError("https://query1.finance.yahoo.com/",404,"Not Found",None,None)
         response = io.BytesIO(json.dumps(payload).encode("utf-8"))
         with patch.object(collector.urllib.request, "urlopen", side_effect=[not_found,response]):
             record = collector.fetch_yahoo_quote("BIO.B", {"name":"Bio-Rad Class B Common Stock"})
