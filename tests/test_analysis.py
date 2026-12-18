@@ -132,7 +132,8 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report["quality"]["core_successful"], 2)
         self.assertEqual(report["quality"]["duplicate_quote_rows"], 1)
         self.assertEqual(report["quality"]["duplicate_symbols"], ["DUP"])
-        self.assertEqual(report["breadth"]["up"], 2)
+        self.assertEqual(report["breadth"]["up"], 1)
+        self.assertEqual(report["breadth"]["down"], 1)
         self.assertEqual(report["quality"]["gate"], "PARTIAL")
 
 
