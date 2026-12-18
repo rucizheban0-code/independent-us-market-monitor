@@ -100,8 +100,19 @@ def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
 def analyze_document(market: dict) -> dict:
     quotes = market.get("quotes", [])
     core_requested = sum(1 for q in quotes if q.get("quote_eligible") is True)
-    core = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"
-            and isinstance(q.get("change_pct"), (int, float))]
+    core_received = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"
+                     and isinstance(q.get("change_pct"), (int, float))]
+    as_of = parse_dt(market.get("generated_at"))
+    # Market-wide breadth and rankings must not mix stale snapshots with current quotes.
+    # Quotes older than five minutes are retained in raw data but excluded from live analysis.
+    core = []
+    for q in core_received:
+        event_time = parse_dt(q.get("provider_timestamp"))
+        if as_of is None or event_time is None:
+            continue
+        age = (as_of - event_time).total_seconds()
+        if 0 <= age <= 300:
+            core.append(q)
     special_count = sum(1 for q in quotes if q.get("quote_eligible") is False)
     watchlist = build_watch_candidates(market, quotes)
     up = [q for q in core if q["change_pct"] > 0]
@@ -148,8 +159,9 @@ def analyze_document(market: dict) -> dict:
         "market_snapshot_at": market.get("generated_at"),
         "analysis_type": "single_snapshot_cross_section",
         "quality": {
-            "core_requested": core_requested, "core_successful": len(core),
-            "core_success_pct": coverage, "special_instruments": special_count,
+            "core_requested": core_requested, "core_received": len(core_received), "core_successful": len(core),
+            "core_success_pct": coverage, "stale_or_untimestamped_excluded": len(core_received) - len(core),
+            "live_analysis_max_quote_age_seconds": 300, "special_instruments": special_count,
             "timestamp_coverage_pct": timestamp_coverage,
             "missing_timestamps": missing_timestamps,
             "invalid_timestamps": invalid_timestamps,
@@ -160,8 +172,10 @@ def analyze_document(market: dict) -> dict:
             "age_reference": "provider_timestamp_vs_observed_at",
             "median_quote_age_seconds": round(statistics.median(quote_ages), 1) if quote_ages else None,
             "p90_quote_age_seconds": round(sorted(quote_ages)[min(len(quote_ages)-1, int(0.90*len(quote_ages)))], 1) if quote_ages else None,
-            "fresh_under_10m_pct": round(sum(age <= 600 for age in quote_ages) / len(quote_ages) * 100, 2) if quote_ages else None,
-            "fresh_under_30m_pct": round(sum(age <= 1800 for age in quote_ages) / len(quote_ages) * 100, 2) if quote_ages else None,
+            "p95_quote_age_seconds": round(sorted(quote_ages)[min(len(quote_ages)-1, int(0.95*len(quote_ages)))], 1) if quote_ages else None,
+            "max_quote_age_seconds": round(max(quote_ages), 1) if quote_ages else None,
+            "fresh_under_1m_pct": round(sum(age <= 60 for age in quote_ages) / len(quote_ages) * 100, 2) if quote_ages else None,
+            "fresh_under_5m_pct": round(sum(age <= 300 for age in quote_ages) / len(quote_ages) * 100, 2) if quote_ages else None,
             "future_timestamp_count": future_timestamps,
             "invalid_timestamp_count": invalid_timestamps,
             "missing_timestamp_count": missing_timestamps,
@@ -190,7 +204,7 @@ def analyze_document(market: dict) -> dict:
             "这是单次横截面快照，不是未来收益预测。",
             "涨跌广度只统计普通股与ETF，特殊证券单独计数。",
             "领涨领跌榜要求价格至少1美元且成交量至少10万股，仍需结合流动性与事件核验。",
-            "报价时差按provider_timestamp与observed_at计算；盘后旧报价不等同于采集故障。",
+            "全市场涨跌广度与领涨领跌仅使用快照生成时不超过300秒的报价；旧报价保留原始展示但不参与实时分析。",
             "未经样本外验证，不输出上涨概率或买卖信号。"
         ]
     }
