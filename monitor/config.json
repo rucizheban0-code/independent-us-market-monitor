@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "note": "Initial liquid-market sample only; not the full US universe.",
+  "symbols": [
+    "SPY",
+    "QQQ",
+    "DIA",
+    "IWM",
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "TSLA",
+    "AVGO",
+    "AMD",
+    "AAOI",
+    "TQQQ",
+    "SQQQ",
+    "SOXL",
+    "SOXS",
+    "UPRO",
+    "SPXU"
+  ]
+}
