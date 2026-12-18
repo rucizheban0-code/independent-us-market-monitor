@@ -3,7 +3,7 @@ name: US Market Monitor
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/15 * * * 1-5"
+    - cron: "*/30 * * * 1-5"
   push:
     branches: [main]
 
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   collect-test-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       # The repository uses SHA-256 Git objects. The hosted runner's Git client
       # expects SHA-1, so fetch the source archive instead of using git checkout.
@@ -36,8 +36,13 @@ jobs:
       - name: Run unit tests
         working-directory: source
         run: python -m unittest discover -s tests -v
+      - name: Refresh US listed-equity universe
+        working-directory: source
+        run: python monitor/universe.py
       - name: Collect public market snapshots
         working-directory: source
+        env:
+          QUOTE_WORKERS: "24"
         run: python monitor/collector.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
