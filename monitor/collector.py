@@ -96,6 +96,48 @@ def _sina_timestamp(value):
     except Exception:
         return None
 
+def _timestamp_epoch(value: str | None):
+    """Parse provider event time; never substitute local fetch time for market time."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            return None
+        return dt.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def select_freshest_quote(candidates: list[dict], now_epoch: float | None = None) -> dict | None:
+    """Select the newest valid provider event timestamp, checked against system UTC."""
+    now_epoch = now_epoch if now_epoch is not None else datetime.now(timezone.utc).timestamp()
+    valid = []
+    audit = []
+    for item in candidates:
+        if not item or item.get("status") != "OK" or not isinstance(item.get("price"), (int, float)) or item["price"] <= 0:
+            continue
+        epoch = _timestamp_epoch(item.get("provider_timestamp"))
+        if epoch is None or epoch > now_epoch + 30:
+            audit.append({"provider": item.get("provider"), "provider_timestamp": item.get("provider_timestamp"),
+                          "eligible": False, "reason": "missing_or_future_timestamp"})
+            continue
+        age = max(0, round(now_epoch - epoch))
+        audit.append({"provider": item.get("provider"), "provider_timestamp": item.get("provider_timestamp"),
+                      "age_seconds": age, "eligible": True})
+        valid.append((epoch, item, age))
+    if not valid:
+        # Do not silently promote a timestamp-less response as the newest quote.
+        return None
+    _, selected, age = max(valid, key=lambda row: row[0])
+    result = dict(selected)
+    result["freshness_seconds"] = age
+    result["freshness_status"] = "FRESH" if age <= 120 else ("AGING" if age <= 900 else "STALE")
+    result["source_candidates"] = audit
+    result["selection_rule"] = "newest_valid_provider_timestamp_vs_system_utc"
+    return result
+
+
 def parse_sina_response(text: str, symbols: list[str], metadata: dict[str, dict] | None = None) -> dict[str, dict]:
     """Parse hq_str_gb_SYMBOL assignments; return only validated positive prices."""
     metadata = metadata or {}
@@ -245,6 +287,28 @@ def main() -> int:
         quotes_by_symbol.update(found)
         time.sleep(0.12)
 
+    # Cross-check curated high-priority symbols against Yahoo even when Sina returned
+    # a quote. Choose by provider event timestamp, not by fetch/observation time.
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    priority = [str(s).strip().upper() for s in config.get("priority_symbols", []) if str(s).strip()]
+    priority = [s for s in priority if s in symbols]
+    timestamp_arbitrated = 0
+    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, 8)) as pool:
+        futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in priority}
+        for future in as_completed(futures):
+            symbol = futures[future]
+            try:
+                yahoo_candidate = future.result()
+            except Exception as exc:
+                yahoo_candidate = {"symbol": symbol, "status": "ERROR", "price": None,
+                                   "provider": "Yahoo Finance chart", "provider_timestamp": None,
+                                   "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+            current_candidate = quotes_by_symbol.get(symbol)
+            chosen = select_freshest_quote([current_candidate, yahoo_candidate])
+            if chosen:
+                quotes_by_symbol[symbol] = chosen
+                timestamp_arbitrated += 1
+
     missing_all = [s for s in symbols if s not in quotes_by_symbol]
     missing = [s for s in missing_all if instrument_fields(metadata.get(s, {}))["quote_eligible"]]
     noncore_skipped = [s for s in missing_all if not instrument_fields(metadata.get(s, {}))["quote_eligible"]]
@@ -321,8 +385,8 @@ def main() -> int:
             error_instrument_counts[kind] = error_instrument_counts.get(kind, 0) + 1
     document = {
         "schema_version": 3, "generated_at": utc_now(),
-        "source": "Sina batch-first; Yahoo Finance chart fallback (availability and delay vary)",
-        "source_priority": ["Sina hq.sinajs.cn (batch best-effort)", "Yahoo Finance chart (fallback)"],
+        "source": "Sina full-universe best-effort + Yahoo cross-check for priority symbols; newest valid provider timestamp wins",
+        "source_priority": ["Sina hq.sinajs.cn (full-universe best-effort)", "Yahoo Finance chart (priority-symbol timestamp cross-check + fallback)"],
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"universe_count": len(symbols),
                      "requested": core_requested, "successful": core_successful, "failed": core_failed,
@@ -335,7 +399,7 @@ def main() -> int:
                      "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
                      "yahoo_fallback_requested": len(missing), "yahoo_fallback_attempted": yahoo_attempted,
                      "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
-                     "yahoo_rate_limit_circuit_open": rate_limited,
+                     "yahoo_rate_limit_circuit_open": rate_limited, "priority_timestamp_arbitrated": timestamp_arbitrated,
                      "provider_counts": provider_counts, "error_counts": error_counts, "error_http_status_counts": error_http_status_counts, "error_instrument_counts": error_instrument_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
         "sina_batch_errors": sina_errors[:10],
@@ -343,7 +407,7 @@ def main() -> int:
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"quotes universe={len(symbols)} core={core_successful}/{core_requested} ({document['coverage']['success_pct']}%) core_failed={core_failed} noncore_ok={noncore_successful} noncore_skipped={noncore_skipped_count} providers={provider_counts} errors={error_counts} http={error_http_status_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
+    print(f"quotes universe={len(symbols)} core={core_successful}/{core_requested} ({document['coverage']['success_pct']}%) core_failed={core_failed} noncore_ok={noncore_successful} noncore_skipped={noncore_skipped_count} providers={provider_counts} timestamp_arbitrated={timestamp_arbitrated} errors={error_counts} http={error_http_status_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
     return 0 if symbols and ok else 1
 
 if __name__ == "__main__":
