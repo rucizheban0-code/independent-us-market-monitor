@@ -45,12 +45,17 @@ def load_symbols() -> tuple[list[str], dict[str, dict]]:
                     symbols.append(symbol)
         except (OSError, ValueError, TypeError):
             pass
+    priority = []
     for raw in config.get("priority_symbols", config.get("symbols", [])):
         symbol = str(raw).strip().upper()
-        if symbol and symbol not in metadata:
+        if not symbol:
+            continue
+        if symbol not in metadata:
             metadata[symbol] = {"symbol": symbol, "exchange": "PRIORITY"}
-            symbols.append(symbol)
-    return list(dict.fromkeys(symbols)), metadata
+        priority.append(symbol)
+    # Always fetch curated index/mega-cap/leveraged symbols before the long tail.
+    ordered = list(dict.fromkeys(priority + symbols))
+    return ordered, metadata
 
 def _num(value):
     try:
