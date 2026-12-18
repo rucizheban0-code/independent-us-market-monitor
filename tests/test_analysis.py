@@ -61,6 +61,21 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report["quality"]["special_instruments"], 1)
         self.assertEqual(report["quality"]["timestamp_coverage_pct"], 100)
 
+    def test_stale_quotes_are_excluded_from_live_breadth_but_counted(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"FRESH","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:59:30Z","observed_at":"2026-12-18T05:00:00Z"},
+            {"symbol":"STALE","status":"OK","quote_eligible":True,"change_pct":-8.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:40:00Z","observed_at":"2026-12-18T05:00:00Z"}
+        ]}
+        report = analysis.analyze_document(market)
+        self.assertEqual(report["breadth"]["up"], 1)
+        self.assertEqual(report["breadth"]["down"], 0)
+        self.assertEqual(report["quality"]["core_received"], 2)
+        self.assertEqual(report["quality"]["core_successful"], 1)
+        self.assertEqual(report["quality"]["stale_or_untimestamped_excluded"], 1)
+        self.assertEqual(report["time_quality"]["max_quote_age_seconds"], 1200.0)
+
     def test_missing_provider_timestamp_is_not_silently_ignored(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":1.0,"observed_at":"2026-12-18T05:00:00Z"}
