@@ -48,6 +48,7 @@ jobs:
         working-directory: source
         run: python monitor/analyze.py
       - name: Collect and analyze historical daily bars
+        continue-on-error: true # Historical Yahoo data is best-effort; do not block live snapshot dashboard publication.
         working-directory: source
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
