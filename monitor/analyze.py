@@ -123,7 +123,7 @@ def analyze_document(market: dict) -> dict:
     quote_ages = []
     missing_timestamps = invalid_timestamps = future_timestamps = 0
     provider_counts = {}
-    for q in core:
+    for q in core_received:
         provider = q.get("provider") or "unknown"
         provider_counts[provider] = provider_counts.get(provider, 0) + 1
         raw_ts = q.get("provider_timestamp")
@@ -141,7 +141,7 @@ def analyze_document(market: dict) -> dict:
         else:
             quote_ages.append(max(0, age))
     timestamped = len(quote_ages)
-    timestamp_coverage = round(timestamped / len(core) * 100, 2) if core else 0
+    timestamp_coverage = round(timestamped / len(core_received) * 100, 2) if core_received else 0
     liquid = [q for q in core if (q.get("price") or 0) >= 1 and (q.get("volume") or 0) >= 100000]
     leaders = sorted(liquid, key=lambda q: q["change_pct"], reverse=True)[:10]
     laggards = sorted(liquid, key=lambda q: q["change_pct"])[:10]
