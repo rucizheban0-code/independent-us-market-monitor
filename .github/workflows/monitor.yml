@@ -3,7 +3,8 @@ name: US Market Monitor
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/30 * * * 1-5"
+    - cron: "*/5 * * * 1-5"
+    - cron: "0 */6 * * 1-5"
   push:
     branches: [main]
 
@@ -36,7 +37,8 @@ jobs:
       - name: Run unit tests
         working-directory: source
         run: python -m unittest discover -s tests -v
-      - name: Refresh US listed-equity universe
+      - name: Refresh US listed-equity universe (six-hour maintenance cadence)
+        if: github.event_name != 'schedule' || github.event.schedule == '0 */6 * * 1-5'
         working-directory: source
         run: python monitor/universe.py
       - name: Collect public market snapshots
@@ -47,7 +49,8 @@ jobs:
       - name: Analyze latest market snapshot
         working-directory: source
         run: python monitor/analyze.py
-      - name: Collect and analyze historical daily bars
+      - name: Collect and analyze historical daily bars (six-hour maintenance cadence)
+        if: github.event_name != 'schedule' || github.event.schedule == '0 */6 * * 1-5'
         continue-on-error: true # Historical Yahoo data is best-effort; do not block live snapshot dashboard publication.
         working-directory: source
         env:
