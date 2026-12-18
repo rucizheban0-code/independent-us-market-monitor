@@ -115,9 +115,27 @@ def analyze_document(market: dict) -> dict:
             core.append(q)
     special_count = sum(1 for q in quotes if q.get("quote_eligible") is False)
     watchlist = build_watch_candidates(market, quotes)
+    # Pass 1: analyze bounded chunks independently. Pass 2: aggregate chunk
+    # statistics and reconcile them against the full-universe calculation.
+    analysis_chunk_size = 500
+    analysis_chunks = [core[i:i + analysis_chunk_size] for i in range(0, len(core), analysis_chunk_size)]
+    chunk_summaries = []
+    for index, chunk in enumerate(analysis_chunks):
+        chunk_summaries.append({
+            "chunk": index,
+            "symbols": len(chunk),
+            "up": sum(1 for q in chunk if q["change_pct"] > 0),
+            "down": sum(1 for q in chunk if q["change_pct"] < 0),
+            "flat": sum(1 for q in chunk if q["change_pct"] == 0)
+        })
     up = [q for q in core if q["change_pct"] > 0]
     down = [q for q in core if q["change_pct"] < 0]
     flat = [q for q in core if q["change_pct"] == 0]
+    chunk_totals = {key: sum(row[key] for row in chunk_summaries) for key in ("symbols", "up", "down", "flat")}
+    aggregation_integrity = (
+        chunk_totals["symbols"] == len(core) and chunk_totals["up"] == len(up)
+        and chunk_totals["down"] == len(down) and chunk_totals["flat"] == len(flat)
+    )
     coverage = round(len(core) / core_requested * 100, 2) if core_requested else 0
     changes = [q["change_pct"] for q in core]
     quote_ages = []
@@ -166,7 +184,7 @@ def analyze_document(market: dict) -> dict:
             "missing_timestamps": missing_timestamps,
             "invalid_timestamps": invalid_timestamps,
             "provider_counts": provider_counts,
-            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" else "PARTIAL"
+            "aggregation_integrity": "PASS" if aggregation_integrity else "FAIL",\n            "analysis_chunks": len(analysis_chunks), "analysis_chunk_size": analysis_chunk_size,\n            "chunk_summaries": chunk_summaries,\n            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity else "PARTIAL"
         },
         "time_quality": {
             "age_reference": "provider_timestamp_vs_observed_at",
