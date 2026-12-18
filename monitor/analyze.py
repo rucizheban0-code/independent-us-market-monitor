@@ -21,6 +21,32 @@ def parse_dt(value):
     except (TypeError, ValueError):
         return None
 
+def deduplicate_quotes(quotes: list[dict]) -> tuple[list[dict], int, list[str]]:
+    """Keep one deterministic row per symbol; prefer valid, newest provider timestamp."""
+    selected = {}
+    duplicate_symbols = set()
+    for quote in quotes:
+        if not isinstance(quote, dict):
+            continue
+        symbol = str(quote.get("symbol") or "").strip().upper()
+        if not symbol:
+            continue
+        candidate = dict(quote)
+        candidate["symbol"] = symbol
+        if symbol in selected:
+            duplicate_symbols.add(symbol)
+            current = selected[symbol]
+            def rank(row):
+                stamp = parse_dt(row.get("provider_timestamp"))
+                return (row.get("status") == "OK",
+                        isinstance(row.get("price"), (int, float)) and row.get("price", 0) > 0,
+                        stamp.timestamp() if stamp else float("-inf"))
+            if rank(candidate) > rank(current):
+                selected[symbol] = candidate
+        else:
+            selected[symbol] = candidate
+    return list(selected.values()), sum(1 for q in quotes if isinstance(q, dict) and str(q.get("symbol") or "").strip()) - len(selected), sorted(duplicate_symbols)
+
 
 LEVERAGED_SYMBOLS = {
     "AAOX", "TQQQ", "SQQQ", "SOXL", "SOXS", "UPRO", "SPXU", "QLD", "QID",
@@ -32,7 +58,8 @@ INVERSE_LEVERAGED = {"SQQQ", "SOXS", "SPXU", "QID", "SDS", "SSG", "FNGD", "LABD"
 def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
     """Separate stock and leveraged-ETF watchlists; never emits buy signals."""
     reference = parse_dt(market.get("generated_at"))
-    valid_core = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"]
+    unique_quotes, _, _ = deduplicate_quotes(quotes)
+    valid_core = [q for q in unique_quotes if q.get("quote_eligible") is True and q.get("status") == "OK"]
     stocks, leveraged = [], []
     for q in valid_core:
         symbol = str(q.get("symbol") or "").upper()
@@ -98,7 +125,8 @@ def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
     }
 
 def analyze_document(market: dict) -> dict:
-    quotes = market.get("quotes", [])
+    raw_quotes = market.get("quotes", [])
+    quotes, duplicate_quote_rows, duplicate_symbols = deduplicate_quotes(raw_quotes)
     core_requested = sum(1 for q in quotes if q.get("quote_eligible") is True)
     core_received = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"
                      and isinstance(q.get("change_pct"), (int, float))]
@@ -178,6 +206,7 @@ def analyze_document(market: dict) -> dict:
         "analysis_type": "single_snapshot_cross_section",
         "quality": {
             "core_requested": core_requested, "core_received": len(core_received), "core_successful": len(core),
+            "duplicate_quote_rows": duplicate_quote_rows, "duplicate_symbols": duplicate_symbols,
             "core_success_pct": coverage, "stale_or_untimestamped_excluded": len(core_received) - len(core),
             "live_analysis_max_quote_age_seconds": 300, "special_instruments": special_count,
             "timestamp_coverage_pct": timestamp_coverage,
@@ -187,7 +216,7 @@ def analyze_document(market: dict) -> dict:
             "aggregation_integrity": "PASS" if aggregation_integrity else "FAIL",
             "analysis_chunks": len(analysis_chunks), "analysis_chunk_size": analysis_chunk_size,
             "chunk_summaries": chunk_summaries,
-            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity else "PARTIAL"
+            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity and duplicate_quote_rows == 0 else "PARTIAL"
         },
         "time_quality": {
             "age_reference": "provider_timestamp_vs_observed_at",
