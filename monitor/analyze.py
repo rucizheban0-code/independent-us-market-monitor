@@ -53,22 +53,29 @@ def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
         if reference is None or quote_time is None:
             continue
         age = (reference - quote_time).total_seconds()
-        if age < 0 or age > 600:
+        # Candidate ranking requires near-synchronous quotes. A 4-7 minute
+        # stale quote can materially distort momentum/volume comparisons.
+        # Keep older quotes in the market-wide dashboard, but never rank them
+        # as actionable watch candidates.
+        if age < 0 or age > 60:
             continue
         row = {
             "symbol": symbol, "name": q.get("name"), "price": price,
             "change_pct": change, "volume": volume, "provider": q.get("provider"),
             "provider_timestamp": q.get("provider_timestamp"),
-            "quote_age_seconds": round(age, 1), "status": "WAIT_CONFIRMATION",
+            "quote_age_seconds": round(age, 1), "freshness_gate_seconds": 60,
+            "status": "WAIT_CONFIRMATION",
             "asset_group": "LEVERAGED_ETF" if is_leveraged else "STOCK",
             "exposure": "反向/做空工具" if symbol in INVERSE_LEVERAGED else "杠杆做多工具" if is_leveraged else "普通股",
             "risk_label": "高风险：杠杆/反向ETF" if is_leveraged else "普通股风险",
             "reason": "仅通过单次快照初筛；仍需趋势、相对成交量、波动率、事件与风险验证。"
         }
         (leveraged if is_leveraged else stocks).append(row)
-    key = lambda x: (x["volume"], x["change_pct"])
-    stocks.sort(key=key, reverse=True)
-    leveraged.sort(key=key, reverse=True)
+    # Freshness is the primary ordering key; volume and momentum only break
+    # ties among quotes captured within the same narrow freshness window.
+    key = lambda x: (x["quote_age_seconds"], -x["volume"], -x["change_pct"])
+    stocks.sort(key=key)
+    leveraged.sort(key=key)
     stock_top, leveraged_top = stocks[:10], leveraged[:10]
     combined = stock_top + leveraged_top
     return {
@@ -86,7 +93,7 @@ def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
             "观察候选不是买入信号，不提供买入价、止损价或上涨概率。",
             "只按单次快照、流动性和报价新鲜度初筛；未验证日K趋势、相对成交量、波动率、基本面、新闻和板块共振。",
             "杠杆/反向ETF单独列示并标记高风险；普通非杠杆ETF不混入本名单。",
-            "报价必须有可解析时间戳且不超过10分钟。"
+            "候选区报价必须有可解析时间戳且不超过60秒；超过阈值仅保留在全市场行情展示，不参与候选排名。"
         ]
     }
 
