@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64, gzip, json, math, os, statistics, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "monitor" / "config.json"
@@ -21,6 +22,30 @@ HORIZONS = (1, 5, 20)
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+def ny_session_date(timestamp):
+    """Return the New York calendar date associated with a Yahoo daily bar."""
+    return datetime.fromtimestamp(int(timestamp), ZoneInfo("America/New_York")).date()
+
+def completed_session_rows(rows, now=None):
+    """Exclude today's daily candle until a conservative 17:00 ET finalization cutoff."""
+    now = now or datetime.now(ZoneInfo("America/New_York"))
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    now_et = now.astimezone(ZoneInfo("America/New_York"))
+    today = now_et.date()
+    include_today = now_et.hour >= 17
+    completed = []
+    for row in rows:
+        ts = row.get("timestamp")
+        if not ts:
+            continue
+        session_date = ny_session_date(ts)
+        if session_date < today or (include_today and session_date == today):
+            normalized = dict(row)
+            normalized["date"] = session_date.isoformat()
+            completed.append(normalized)
+    return sorted(completed, key=lambda r: int(r["timestamp"]))
 
 def load_symbols():
     cfg=json.loads(CONFIG.read_text(encoding="utf-8"))
@@ -65,7 +90,7 @@ def fetch_daily(symbol, existing):
         if close is None: continue
         dt=datetime.fromtimestamp(int(ts),timezone.utc)
         merged[int(ts)]={
-            "timestamp":int(ts),"date":dt.strftime("%Y-%m-%d"),
+            "timestamp":int(ts),"date":ny_session_date(ts).isoformat(),
             "open":at("open"),"high":at("high"),"low":at("low"),
             "close":close,"adjclose":adj[i] if i<len(adj) else close,
             "volume":at("volume"),
@@ -95,10 +120,11 @@ def features(rows,i):
     dd=(c/peak-1)*100 if peak else None
     return [r5,r20,vol20,rvol,dd]
 
-def analog_report(store):
+def analog_report(store, now=None):
     per_symbol={}
-    for symbol,rows in store["symbols"].items():
-        rows=sorted(rows,key=lambda r:r["timestamp"])
+    for symbol,raw_rows in store["symbols"].items():
+        # Research only finalized daily bars; the raw store may contain an in-progress candle.
+        rows=completed_session_rows(raw_rows, now=now)
         if len(rows)<60: continue
         current=features(rows,len(rows)-1)
         if current is None: continue
@@ -146,6 +172,7 @@ def analog_report(store):
         "limitations":[
             "历史相似样本是研究参照，不是预测概率或买卖信号。",
             "当前先覆盖配置中的核心观察标的，不代表全市场历史覆盖。",
+            "未到纽约时间17:00的当日K线不参与相似样本和收益统计，以避免未收盘数据污染。",
             "调整收盘价用于收益比较；原始OHLCV另行保留。公司行动事件字段按源返回。",
             "样本受数据源可用性、退市证券缺失和幸存者偏差影响；后续必须补充退市证券与独立样本外检验。",
             "相似度阈值和特征尺度是初始研究参数，必须通过滚动样本外测试校准。"
