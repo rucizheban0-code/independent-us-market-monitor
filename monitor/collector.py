@@ -116,7 +116,7 @@ def parse_sina_response(text: str, symbols: list[str], metadata: dict[str, dict]
         meta = metadata.get(symbol, {})
         parsed[symbol] = {
             "symbol": symbol, "name": meta.get("name") or fields[0],
-            "exchange": meta.get("exchange"), "price": price,
+            "exchange": meta.get("exchange"), **instrument_fields(meta, meta.get("name") or fields[0]), "price": price,
             "change_pct": _num(fields[2]), "provider_timestamp": _sina_timestamp(fields[3]),
             "sina_update_time_beijing": fields[3],
             "extended_session_time_et": fields[24] if len(fields) > 24 else None,
@@ -171,7 +171,7 @@ def fetch_yahoo_quote(symbol: str, meta: dict | None = None) -> dict:
             return values[idx] if idx < len(values) else None
         return {
             "symbol": symbol, "name": (meta or {}).get("name"),
-            "exchange": (meta or {}).get("exchange"), "price": round(float(price), 6),
+            "exchange": (meta or {}).get("exchange"), **instrument_fields(meta or {}), "price": round(float(price), 6),
             "change_pct": round(change_pct, 4) if change_pct is not None else None,
             "open": at("open"), "high": at("high"), "low": at("low"),
             "volume": volumes[idx] if idx < len(volumes) else None,
@@ -182,7 +182,7 @@ def fetch_yahoo_quote(symbol: str, meta: dict | None = None) -> dict:
     except Exception as exc:
         return {
             "symbol": symbol, "name": (meta or {}).get("name"),
-            "exchange": (meta or {}).get("exchange"), "price": None,
+            "exchange": (meta or {}).get("exchange"), **instrument_fields(meta or {}), "price": None,
             "change_pct": None, "volume": None, "provider": "Yahoo Finance chart",
             "provider_timestamp": None, "observed_at": observed_at,
             "status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:180]}"
@@ -244,7 +244,7 @@ def main() -> int:
         for symbol in missing:
             if symbol not in attempted_symbols:
                 yahoo_results.append({"symbol":symbol,"name":metadata.get(symbol,{}).get("name"),
-                    "exchange":metadata.get(symbol,{}).get("exchange"),"price":None,"change_pct":None,
+                    "exchange":metadata.get(symbol,{}).get("exchange"),**instrument_fields(metadata.get(symbol,{})),"price":None,"change_pct":None,
                     "volume":None,"provider":"Yahoo Finance chart","provider_timestamp":None,
                     "observed_at":utc_now(),"status":"SKIPPED_RATE_LIMIT_CIRCUIT",
                     "error":"Yahoo HTTP 429 circuit breaker opened"})
