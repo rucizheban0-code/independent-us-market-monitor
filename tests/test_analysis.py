@@ -8,6 +8,24 @@ analysis = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(analysis)
 
 class AnalysisTests(unittest.TestCase):
+
+    def test_watchlist_only_emits_fresh_liquid_ordinary_equity_as_waiting(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"GOOD","name":"Good Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:58:00Z"},
+            {"symbol":"OLD","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:40:00Z"},
+            {"symbol":"LEV","instrument_type":"ETF","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":2.0,"volume":250000,"provider_timestamp":"2026-12-18T04:59:00Z"},
+            {"symbol":"THIN","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":2.0,"volume":1000,"provider_timestamp":"2026-12-18T04:59:00Z"}
+        ]}
+        result = analysis.build_watch_candidates(market, market["quotes"])
+        self.assertEqual([x["symbol"] for x in result["candidates"]], ["GOOD"])
+        self.assertEqual(result["ready_count"], 0)
+        self.assertEqual(result["candidates"][0]["status"], "WAIT_CONFIRMATION")
+        self.assertEqual(result["gate"], "NOT_VALIDATED")
+
     def test_breadth_uses_only_quote_eligible_successes(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
