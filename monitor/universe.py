@@ -22,7 +22,7 @@ NASDAQ_TRADED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.tx
 OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
 SCREENER_BASE = "https://api.nasdaq.com/api/screener/stocks"
 HEADERS = {"User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.3", "Accept": "text/plain,application/json,*/*"}
-SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\\-^=]{0,19}$")
+SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.^=-]{0,19}$")
 EXCHANGE_NAMES = {"Q": "NASDAQ", "G": "NASDAQ GLOBAL", "S": "NASDAQ CAPITAL", "N": "NYSE", "A": "NYSE AMERICAN", "P": "NYSE ARCA", "Z": "CBOE BZX"}
 
 def fetch_text(url: str, timeout: int = 25) -> str:
