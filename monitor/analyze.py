@@ -65,6 +65,9 @@ def analyze_document(market: dict) -> dict:
         },
         "time_quality": {
             "median_quote_age_seconds": round(statistics.median(quote_ages), 1) if quote_ages else None,
+            "p90_quote_age_seconds": round(sorted(quote_ages)[min(len(quote_ages)-1, int(0.90*len(quote_ages)))], 1) if quote_ages else None,
+            "fresh_under_10m_pct": round(sum(age <= 600 for age in quote_ages) / len(quote_ages) * 100, 2) if quote_ages else None,
+            "fresh_under_30m_pct": round(sum(age <= 1800 for age in quote_ages) / len(quote_ages) * 100, 2) if quote_ages else None,
             "future_timestamp_count": future_timestamps,
             "timestamp_integrity": "PASS" if future_timestamps == 0 and quote_ages else "CHECK"
         },
