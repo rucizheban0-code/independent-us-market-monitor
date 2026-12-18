@@ -29,7 +29,7 @@ class CollectorTests(unittest.TestCase):
         symbols, metadata = collector.load_symbols()
         self.assertIn("SPY", symbols)
         self.assertIn("AAOI", symbols)
-        self.assertLess(symbols.index("SPY"), symbols.index("A"))
+        self.assertEqual(symbols[0], "SPY")
         self.assertEqual(len(symbols), len(set(symbols)))
         self.assertIn("SPY", metadata)
 
