@@ -25,6 +25,14 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <div class="card"><div class="label">证券池规模</div><div class="value" id="universe">—</div></div>
 <div class="card"><div class="label">采集成功率</div><div class="value" id="successRate">—</div></div>
 </section>
+<h2>全市场广度分析</h2>
+<section class="grid">
+<div class="card"><div class="label">普通股/ETF上涨占比</div><div class="value" id="breadthUp">—</div></div>
+<div class="card"><div class="label">上涨 / 下跌 / 平盘</div><div class="value" id="breadthCounts">—</div></div>
+<div class="card"><div class="label">涨跌幅中位数</div><div class="value" id="medianChange">—</div></div>
+<div class="card"><div class="label">核心覆盖率</div><div class="value" id="coreCoverage">—</div></div>
+</section>
+<div class="muted" id="interpretation">等待全市场分析结果；统计不代表预测。</div>
 <div class="top"><h2>市场观察列表</h2><span class="muted" id="source">数据源：等待数据</span></div>
 <div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="symbol">按代码排序</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="volume">成交量从高到低</option></select><span class="muted" id="status">正在读取数据…</span></div>
 <h2>市场异动 · 涨幅前五</h2><div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
@@ -62,4 +70,12 @@ fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "
  document.getElementById("successRate").textContent=(d.coverage?.success_pct??0)+"%";
  render();
 }).catch(e=>{document.getElementById("status").textContent="暂无数据文件，等待首次成功采集";});
+fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(a=>{
+ const b=a.breadth||{}, q=a.quality||{};
+ document.getElementById("breadthUp").textContent=b.up_pct==null?"—":b.up_pct+"%";
+ document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
+ document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
+ document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
+ document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 单次快照，不是预测信号";
+}).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
 </script></body></html>
