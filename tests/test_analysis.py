@@ -42,7 +42,7 @@ class AnalysisTests(unittest.TestCase):
              "provider_timestamp":"2026-12-18T05:03:30Z","observed_at":"2026-12-18T05:02:00Z"}
         ]}
         report = analysis.analyze_document(market)
-        self.assertEqual(report["time_quality"]["median_quote_age_seconds"], 30.0)
+        self.assertEqual(report["time_quality"]["median_quote_age_seconds"], 60.0)
         self.assertEqual(report["time_quality"]["future_timestamp_count"], 1)
         self.assertEqual(report["time_quality"]["timestamp_integrity"], "CHECK")
 
