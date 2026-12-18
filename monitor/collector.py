@@ -118,6 +118,9 @@ def parse_sina_response(text: str, symbols: list[str], metadata: dict[str, dict]
             "symbol": symbol, "name": meta.get("name") or fields[0],
             "exchange": meta.get("exchange"), "price": price,
             "change_pct": _num(fields[2]), "provider_timestamp": _sina_timestamp(fields[3]),
+            "sina_update_time_beijing": fields[3],
+            "extended_session_time_et": fields[24] if len(fields) > 24 else None,
+            "regular_session_time_et": fields[25] if len(fields) > 25 else None,
             "open": _num(fields[5]), "high": _num(fields[6]), "low": _num(fields[7]),
             "volume": _num(fields[10]), "provider": "Sina hq.sinajs.cn",
             "observed_at": utc_now(), "currency": "USD", "market_state": None, "status": "OK"
@@ -251,6 +254,9 @@ def main() -> int:
     quotes.sort(key=lambda x: x["symbol"])
     ok = sum(q.get("status") == "OK" for q in quotes)
     failed = len(symbols) - ok
+    core_requested = sum(1 for q in quotes if q.get("quote_eligible") is True)
+    core_successful = sum(1 for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK")
+    special_instruments = sum(1 for q in quotes if q.get("quote_eligible") is False)
     provider_counts = {}
     for q in quotes:
         provider_counts[q.get("provider", "unknown")] = provider_counts.get(q.get("provider", "unknown"), 0) + 1
@@ -266,6 +272,9 @@ def main() -> int:
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"requested": len(symbols), "successful": ok, "failed": failed,
                      "success_pct": round(ok / len(symbols) * 100, 2) if symbols else 0,
+                     "core_requested": core_requested, "core_successful": core_successful,
+                     "core_success_pct": round(core_successful / core_requested * 100, 2) if core_requested else 0,
+                     "special_instruments": special_instruments,
                      "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
                      "yahoo_fallback_requested": len(missing), "yahoo_fallback_attempted": yahoo_attempted,
                      "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
