@@ -60,6 +60,12 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(collector.classify_instrument("Preferred Stock Series A"), "PREFERRED")
         self.assertEqual(collector.classify_instrument("Company Warrant"), "WARRANT")
         self.assertEqual(collector.classify_instrument("Acquisition Units"), "UNIT")
+        self.assertEqual(collector.classify_instrument("Depositary Shares, Fixed-to-Floating Rate"), "PREFERRED")
+        self.assertEqual(collector.classify_instrument("Income Capital Obligation Notes initially due 2066"), "DEBT")
+
+    def test_yahoo_share_class_alias_preserves_original_symbol(self):
+        self.assertEqual(collector.yahoo_symbol_candidates("BRK.B"), ["BRK.B", "BRK-B"])
+        self.assertEqual(collector.yahoo_symbol_candidates("AAPL"), ["AAPL"])
 
 if __name__ == "__main__":
     unittest.main()

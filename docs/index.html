@@ -19,7 +19,7 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <body><main>
 <div class="top"><div><h1>独立美股盯盘看板</h1><div class="sub">独立研究系统 · 公开行情源 · 手机版</div></div><div class="lock">全局禁止实盘执行</div></div>
 <section class="grid">
-<div class="card"><div class="label">行情覆盖</div><div class="value" id="coverage">—</div></div>
+<div class="card"><div class="label">核心行情覆盖</div><div class="value" id="coverage">—</div></div>
 <div class="card"><div class="label">有效报价</div><div class="value" id="success">—</div></div>
 <div class="card"><div class="label">数据更新时间</div><div class="value" style="font-size:13px" id="updated">等待采集</div></div>
 <div class="card"><div class="label">证券池规模</div><div class="value" id="universe">—</div></div>
@@ -93,13 +93,13 @@ document.getElementById("sort").addEventListener("change",e=>{sessionStorage.set
 setInterval(()=>location.reload(),60000);
 fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(d=>{
  all=d.quotes||[];
- document.getElementById("coverage").textContent=(d.coverage?.successful??0)+"/"+(d.coverage?.requested??0);
- document.getElementById("success").textContent=String(d.coverage?.successful??0);
+ document.getElementById("coverage").textContent=(d.coverage?.core_successful??d.coverage?.successful??0)+"/"+(d.coverage?.core_requested??d.coverage?.requested??0);
+ document.getElementById("success").textContent=String(d.coverage?.core_successful??d.coverage?.successful??0);
  document.getElementById("updated").textContent=d.generated_at||"—";
  document.getElementById("source").textContent="数据源优先级："+((d.source_priority||[]).join(" → ")||d.source||"未知");
- document.getElementById("status").textContent="采集记录 "+all.length+" 条 · 新浪命中 "+(d.coverage?.sina_success??0)+" · Yahoo补缺 "+(d.coverage?.provider_counts?.["Yahoo Finance chart"]??0);
- document.getElementById("universe").textContent=String(d.coverage?.requested??all.length);
- document.getElementById("successRate").textContent=(d.coverage?.success_pct??0)+"%";
+ document.getElementById("status").textContent="证券池 "+(d.coverage?.universe_count??all.length)+" 只 · 核心未成功 "+(d.coverage?.core_failed??d.coverage?.failed??0)+" · 非核心跳过 "+(d.coverage?.noncore_skipped??0)+" · 新浪命中 "+(d.coverage?.sina_success??0)+" · Yahoo补缺 "+(d.coverage?.provider_counts?.["Yahoo Finance chart"]??0);
+ document.getElementById("universe").textContent=String(d.coverage?.universe_count??d.coverage?.requested??all.length);
+ document.getElementById("successRate").textContent=(d.coverage?.core_success_pct??d.coverage?.success_pct??0)+"%";
  render();
 }).catch(e=>{document.getElementById("status").textContent="暂无数据文件，等待首次成功采集";});
 fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(a=>{

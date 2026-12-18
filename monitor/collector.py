@@ -27,7 +27,7 @@ SINA_BASE = "https://hq.sinajs.cn/list="
 MAX_WORKERS = max(1, min(8, int(os.environ.get("QUOTE_WORKERS", "4"))))
 SINA_BATCH_SIZE = 300
 SINA_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,7}$")
-SPECIAL_SECURITY_RE = re.compile(r"\b(warrant|warrants|unit|units|right|rights|preferred|preference|pfd|debenture|debentures|subordinated|notes due|trust preference|trust preferred)\b", re.I)
+SPECIAL_SECURITY_RE = re.compile(r"\b(warrant|warrants|unit|units|right|rights|preferred|preference|pfd|depositary shares?|non-cumulative|fixed[- ]to[- ]floating|debenture|debentures|subordinated|notes due|capital obligation notes|income capital obligation|trust preference|trust preferred)\b", re.I)
 
 def classify_instrument(name: str | None, etf: bool | None = None) -> str:
     if etf is True:
@@ -39,9 +39,9 @@ def classify_instrument(name: str | None, etf: bool | None = None) -> str:
         return "UNIT"
     if re.search(r"\b(right|rights)\b", text, re.I):
         return "RIGHT"
-    if re.search(r"\b(preferred|preference|pfd)\b", text, re.I):
+    if re.search(r"\b(preferred|preference|pfd|depositary shares?|non-cumulative|fixed[- ]to[- ]floating)\b", text, re.I):
         return "PREFERRED"
-    if re.search(r"\b(debenture|debentures|subordinated|notes due|trust preference|trust preferred)\b", text, re.I):
+    if re.search(r"\b(debenture|debentures|subordinated|notes due|capital obligation notes|income capital obligation|trust preference|trust preferred)\b", text, re.I):
         return "DEBT"
     return "EQUITY" if text else "UNKNOWN"
 
@@ -143,48 +143,71 @@ def fetch_sina_batch(symbols: list[str], metadata: dict[str, dict]) -> tuple[dic
     except Exception as exc:
         return {}, f"{type(exc).__name__}: {str(exc)[:160]}"
 
+def yahoo_symbol_candidates(symbol: str) -> list[str]:
+    """Return provider aliases while preserving the exchange-directory symbol."""
+    candidates = [symbol]
+    # Yahoo Finance uses hyphens for many US share-class tickers (BRK.B -> BRK-B).
+    if "." in symbol:
+        alias = symbol.replace(".", "-")
+        if alias not in candidates:
+            candidates.append(alias)
+    return candidates
+
+
 def fetch_yahoo_quote(symbol: str, meta: dict | None = None) -> dict:
-    url = YAHOO_BASE + urllib.parse.quote(symbol, safe="") + "?range=1d&interval=1m"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.3"})
     observed_at = utc_now()
+    last_error = None
+    candidates = yahoo_symbol_candidates(symbol)
     try:
-        with urllib.request.urlopen(req, timeout=12) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        result = (payload.get("chart", {}).get("result") or [None])[0]
-        if not result:
-            raise ValueError(payload.get("chart", {}).get("error") or "empty chart result")
-        meta_data = result.get("meta", {})
-        quote = (result.get("indicators", {}).get("quote") or [{}])[0]
-        closes = quote.get("close") or []
-        volumes = quote.get("volume") or []
-        valid = [(i, value) for i, value in enumerate(closes) if value is not None]
-        if not valid:
-            raise ValueError("no valid close")
-        idx, price = valid[-1]
-        timestamps = result.get("timestamp") or []
-        provider_ts = timestamps[idx] if idx < len(timestamps) else meta_data.get("regularMarketTime")
-        provider_time = datetime.fromtimestamp(provider_ts, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z") if provider_ts else None
-        previous = meta_data.get("chartPreviousClose") or meta_data.get("previousClose")
-        change_pct = ((float(price) / float(previous)) - 1) * 100 if previous else None
-        def at(key):
-            values = quote.get(key) or []
-            return values[idx] if idx < len(values) else None
-        return {
-            "symbol": symbol, "name": (meta or {}).get("name"),
-            "exchange": (meta or {}).get("exchange"), **instrument_fields(meta or {}), "price": round(float(price), 6),
-            "change_pct": round(change_pct, 4) if change_pct is not None else None,
-            "open": at("open"), "high": at("high"), "low": at("low"),
-            "volume": volumes[idx] if idx < len(volumes) else None,
-            "provider": "Yahoo Finance chart", "provider_timestamp": provider_time,
-            "observed_at": observed_at, "currency": meta_data.get("currency"),
-            "market_state": meta_data.get("marketState"), "status": "OK"
-        }
+        for yahoo_symbol in candidates:
+            url = YAHOO_BASE + urllib.parse.quote(yahoo_symbol, safe="") + "?range=1d&interval=1m"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 independent-us-market-monitor/0.3"})
+            try:
+                with urllib.request.urlopen(req, timeout=12) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if exc.code == 404 and yahoo_symbol != candidates[-1]:
+                    continue
+                raise
+            result = (payload.get("chart", {}).get("result") or [None])[0]
+            if not result:
+                raise ValueError(payload.get("chart", {}).get("error") or "empty chart result")
+            meta_data = result.get("meta", {})
+            quote = (result.get("indicators", {}).get("quote") or [{}])[0]
+            closes = quote.get("close") or []
+            volumes = quote.get("volume") or []
+            valid = [(i, value) for i, value in enumerate(closes) if value is not None]
+            if not valid:
+                raise ValueError("no valid close")
+            idx, price = valid[-1]
+            timestamps = result.get("timestamp") or []
+            provider_ts = timestamps[idx] if idx < len(timestamps) else meta_data.get("regularMarketTime")
+            provider_time = datetime.fromtimestamp(provider_ts, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z") if provider_ts else None
+            previous = meta_data.get("chartPreviousClose") or meta_data.get("previousClose")
+            change_pct = ((float(price) / float(previous)) - 1) * 100 if previous else None
+            def at(key):
+                values = quote.get(key) or []
+                return values[idx] if idx < len(values) else None
+            return {
+                "symbol": symbol, "provider_symbol": yahoo_symbol,
+                "name": (meta or {}).get("name"), "exchange": (meta or {}).get("exchange"),
+                **instrument_fields(meta or {}), "price": round(float(price), 6),
+                "change_pct": round(change_pct, 4) if change_pct is not None else None,
+                "open": at("open"), "high": at("high"), "low": at("low"),
+                "volume": volumes[idx] if idx < len(volumes) else None,
+                "provider": "Yahoo Finance chart", "provider_timestamp": provider_time,
+                "observed_at": observed_at, "currency": meta_data.get("currency"),
+                "market_state": meta_data.get("marketState"), "status": "OK"
+            }
+        raise last_error or ValueError("no Yahoo symbol candidate succeeded")
     except Exception as exc:
         return {
             "symbol": symbol, "name": (meta or {}).get("name"),
             "exchange": (meta or {}).get("exchange"), **instrument_fields(meta or {}), "price": None,
             "change_pct": None, "volume": None, "provider": "Yahoo Finance chart",
             "provider_timestamp": None, "observed_at": observed_at,
+            "http_status": exc.code if isinstance(exc, urllib.error.HTTPError) else None,
             "status": "ERROR", "error": f"{type(exc).__name__}: {str(exc)[:180]}"
         }
 
@@ -212,7 +235,19 @@ def main() -> int:
         quotes_by_symbol.update(found)
         time.sleep(0.12)
 
-    missing = [s for s in symbols if s not in quotes_by_symbol]
+    missing_all = [s for s in symbols if s not in quotes_by_symbol]
+    missing = [s for s in missing_all if instrument_fields(metadata.get(s, {}))["quote_eligible"]]
+    noncore_skipped = [s for s in missing_all if not instrument_fields(metadata.get(s, {}))["quote_eligible"]]
+    # Preserve every directory symbol, but do not spend fallback requests on
+    # warrants, units, rights, preferred shares or debt instruments.
+    for symbol in noncore_skipped:
+        meta = metadata.get(symbol, {})
+        quotes_by_symbol[symbol] = {
+            "symbol": symbol, "name": meta.get("name"), "exchange": meta.get("exchange"),
+            **instrument_fields(meta), "price": None, "change_pct": None, "volume": None,
+            "provider": None, "provider_timestamp": None, "observed_at": utc_now(),
+            "status": "SKIPPED_NON_CORE", "skip_reason": "non-core instrument excluded from Yahoo fallback"
+        }
     yahoo_results = []
     yahoo_attempted = 0
     rate_limited = False
@@ -253,40 +288,52 @@ def main() -> int:
     quotes = [quotes_by_symbol[s] for s in symbols if s in quotes_by_symbol]
     quotes.sort(key=lambda x: x["symbol"])
     ok = sum(q.get("status") == "OK" for q in quotes)
-    failed = len(symbols) - ok
     core_requested = sum(1 for q in quotes if q.get("quote_eligible") is True)
     core_successful = sum(1 for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK")
+    core_failed = core_requested - core_successful
+    noncore_successful = sum(1 for q in quotes if q.get("quote_eligible") is False and q.get("status") == "OK")
     special_instruments = sum(1 for q in quotes if q.get("quote_eligible") is False)
+    noncore_skipped_count = sum(1 for q in quotes if q.get("status") == "SKIPPED_NON_CORE")
     provider_counts = {}
     for q in quotes:
         provider_counts[q.get("provider", "unknown")] = provider_counts.get(q.get("provider", "unknown"), 0) + 1
     error_counts = {}
+    error_http_status_counts = {}
+    error_instrument_counts = {}
     for q in quotes:
-        if q.get("status") != "OK":
+        if q.get("status") == "ERROR":
             key = (q.get("error") or "unknown").split(":")[0]
             error_counts[key] = error_counts.get(key, 0) + 1
+            if q.get("http_status") is not None:
+                code = str(q["http_status"])
+                error_http_status_counts[code] = error_http_status_counts.get(code, 0) + 1
+            kind = q.get("instrument_type", "UNKNOWN")
+            error_instrument_counts[kind] = error_instrument_counts.get(kind, 0) + 1
     document = {
         "schema_version": 3, "generated_at": utc_now(),
         "source": "Sina batch-first; Yahoo Finance chart fallback (availability and delay vary)",
         "source_priority": ["Sina hq.sinajs.cn (batch best-effort)", "Yahoo Finance chart (fallback)"],
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
-        "coverage": {"requested": len(symbols), "successful": ok, "failed": failed,
-                     "success_pct": round(ok / len(symbols) * 100, 2) if symbols else 0,
+        "coverage": {"universe_count": len(symbols),
+                     "requested": core_requested, "successful": core_successful, "failed": core_failed,
+                     "success_pct": round(core_successful / core_requested * 100, 2) if core_requested else 0,
                      "core_requested": core_requested, "core_successful": core_successful,
+                     "core_failed": core_failed,
                      "core_success_pct": round(core_successful / core_requested * 100, 2) if core_requested else 0,
-                     "special_instruments": special_instruments,
+                     "all_instrument_quotes_ok": ok, "noncore_successful": noncore_successful,
+                     "noncore_skipped": noncore_skipped_count, "special_instruments": special_instruments,
                      "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
                      "yahoo_fallback_requested": len(missing), "yahoo_fallback_attempted": yahoo_attempted,
                      "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
                      "yahoo_rate_limit_circuit_open": rate_limited,
-                     "provider_counts": provider_counts, "error_counts": error_counts,
+                     "provider_counts": provider_counts, "error_counts": error_counts, "error_http_status_counts": error_http_status_counts, "error_instrument_counts": error_instrument_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
         "sina_batch_errors": sina_errors[:10],
         "execution_authorized": False, "quotes": quotes
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"quotes requested={len(symbols)} successful={ok} failed={failed} success_pct={document['coverage']['success_pct']} providers={provider_counts} errors={error_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
+    print(f"quotes universe={len(symbols)} core={core_successful}/{core_requested} ({document['coverage']['success_pct']}%) core_failed={core_failed} noncore_ok={noncore_successful} noncore_skipped={noncore_skipped_count} providers={provider_counts} errors={error_counts} http={error_http_status_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
     return 0 if symbols and ok else 1
 
 if __name__ == "__main__":
