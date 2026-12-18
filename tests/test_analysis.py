@@ -82,5 +82,26 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report["time_quality"]["future_timestamp_count"], 1)
         self.assertEqual(report["time_quality"]["timestamp_integrity"], "CHECK")
 
+    def test_watchlist_rejects_quotes_older_than_60_seconds(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"FRESH","name":"Fresh Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":1.0,"volume":150000,"provider_timestamp":"2026-12-18T04:59:30Z"},
+            {"symbol":"STALE","name":"Stale Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":4.0,"volume":900000,"provider_timestamp":"2026-12-18T04:53:20Z"}
+        ]}
+        result = analysis.build_watch_candidates(market, market["quotes"])
+        self.assertEqual([x["symbol"] for x in result["candidates"]], ["FRESH"])
+        self.assertEqual(result["candidates"][0]["freshness_gate_seconds"], 60)
+
+    def test_watchlist_orders_fresher_quotes_before_higher_volume(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"OLDER","name":"Older Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":3.0,"volume":900000,"provider_timestamp":"2026-12-18T04:59:05Z"},
+            {"symbol":"NEWER","name":"Newer Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":20,"change_pct":1.0,"volume":150000,"provider_timestamp":"2026-12-18T04:59:50Z"}
+        ]}
+        result = analysis.build_watch_candidates(market, market["quotes"])
+        self.assertEqual([x["symbol"] for x in result["candidates"]], ["NEWER", "OLDER"])
+
 if __name__ == "__main__":
     unittest.main()
