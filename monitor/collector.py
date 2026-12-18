@@ -27,21 +27,21 @@ SINA_BASE = "https://hq.sinajs.cn/list="
 MAX_WORKERS = max(1, min(8, int(os.environ.get("QUOTE_WORKERS", "4"))))
 SINA_BATCH_SIZE = 300
 SINA_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{0,7}$")
-SPECIAL_SECURITY_RE = re.compile(r"\\b(warrant|warrants|unit|units|right|rights|preferred|preference|pfd|debenture|debentures|subordinated|notes due|trust preference|trust preferred)\\b", re.I)
+SPECIAL_SECURITY_RE = re.compile(r"\b(warrant|warrants|unit|units|right|rights|preferred|preference|pfd|debenture|debentures|subordinated|notes due|trust preference|trust preferred)\b", re.I)
 
 def classify_instrument(name: str | None, etf: bool | None = None) -> str:
     if etf is True:
         return "ETF"
     text = name or ""
-    if re.search(r"\\b(warrant|warrants)\\b", text, re.I):
+    if re.search(r"\b(warrant|warrants)\b", text, re.I):
         return "WARRANT"
-    if re.search(r"\\b(unit|units)\\b", text, re.I):
+    if re.search(r"\b(unit|units)\b", text, re.I):
         return "UNIT"
-    if re.search(r"\\b(right|rights)\\b", text, re.I):
+    if re.search(r"\b(right|rights)\b", text, re.I):
         return "RIGHT"
-    if re.search(r"\\b(preferred|preference|pfd)\\b", text, re.I):
+    if re.search(r"\b(preferred|preference|pfd)\b", text, re.I):
         return "PREFERRED"
-    if re.search(r"\\b(debenture|debentures|subordinated|notes due|trust preference|trust preferred)\\b", text, re.I):
+    if re.search(r"\b(debenture|debentures|subordinated|notes due|trust preference|trust preferred)\b", text, re.I):
         return "DEBT"
     return "EQUITY" if text else "UNKNOWN"
 
