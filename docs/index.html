@@ -76,6 +76,6 @@ fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP
  document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
  document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
  document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
- document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 单次快照，不是预测信号";
+ document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 单次快照，不是预测信号";
 }).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
 </script></body></html>
