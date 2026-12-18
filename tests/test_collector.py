@@ -32,5 +32,17 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(symbols), len(set(symbols)))
         self.assertIn("SPY", metadata)
 
+
+    def test_sina_parser_extracts_quote(self):
+        sample = 'var hq_str_gb_aapl="Apple,250.00,1.25,2026-12-17 15:59:00,3.00,248.00,251.00,247.00,300.00,200.00,123456";'
+        parsed = collector.parse_sina_response(sample, ["AAPL"], {"AAPL": {"exchange": "NASDAQ"}})
+        self.assertEqual(parsed["AAPL"]["price"], 250.0)
+        self.assertEqual(parsed["AAPL"]["change_pct"], 1.25)
+        self.assertEqual(parsed["AAPL"]["provider"], "Sina hq.sinajs.cn")
+
+    def test_sina_parser_ignores_empty_quotes(self):
+        sample = 'var hq_str_gb_aapl="";'
+        self.assertEqual(collector.parse_sina_response(sample, ["AAPL"]), {})
+
 if __name__ == "__main__":
     unittest.main()
