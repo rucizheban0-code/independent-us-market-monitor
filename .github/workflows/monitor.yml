@@ -47,6 +47,12 @@ jobs:
       - name: Analyze latest market snapshot
         working-directory: source
         run: python monitor/analyze.py
+      - name: Collect and analyze historical daily bars
+        working-directory: source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python monitor/history.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
