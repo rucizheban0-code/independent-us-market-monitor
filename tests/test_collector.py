@@ -45,5 +45,19 @@ class CollectorTests(unittest.TestCase):
         sample = 'var hq_str_gb_aapl="";'
         self.assertEqual(collector.parse_sina_response(sample, ["AAPL"]), {})
 
+
+    def test_sina_timestamp_is_beijing_time(self):
+        self.assertEqual(
+            collector._sina_timestamp("2026-12-18 13:17:17"),
+            "2026-12-18T05:17:17Z"
+        )
+
+    def test_instrument_classification(self):
+        self.assertEqual(collector.classify_instrument("Apple Inc. Common Stock"), "EQUITY")
+        self.assertEqual(collector.classify_instrument("SPDR S&P 500 ETF", True), "ETF")
+        self.assertEqual(collector.classify_instrument("Preferred Stock Series A"), "PREFERRED")
+        self.assertEqual(collector.classify_instrument("Company Warrant"), "WARRANT")
+        self.assertEqual(collector.classify_instrument("Acquisition Units"), "UNIT")
+
 if __name__ == "__main__":
     unittest.main()
