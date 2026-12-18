@@ -37,7 +37,7 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <div class="muted" id="historySummary">历史数据首次回溯与分析尚未完成；不将历史相似度当作预测概率。</div>
 <div class="panel"><table><thead><tr><th>标的</th><th>历史样本</th><th>相似状态数</th><th>后1日中位</th><th>后5日中位</th><th>后20日中位</th></tr></thead><tbody id="historyRows"><tr><td colspan="6">等待历史数据首次采集</td></tr></tbody></table></div>
 <div class="top"><h2>市场观察列表</h2><span class="muted" id="source">数据源：等待数据</span></div>
-<div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="symbol">按代码排序</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="volume">成交量从高到低</option></select><span class="muted" id="status">正在读取数据…</span></div>
+<div class="toolbar"><input id="filter" placeholder="搜索代码或公司名称，例如 NVDA、AAOI"><select id="sort" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px"><option value="volume" selected>按成交量从高到低（默认）</option><option value="gainers">涨幅从高到低</option><option value="losers">跌幅从高到低</option><option value="symbol">按代码排序</option></select><span class="muted" id="status">正在读取数据…</span></div>
 <h2>市场异动 · 涨幅前五</h2><div class="panel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
 <div class="panel"><table><thead><tr><th>代码</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>成交量</th><th>状态</th></tr></thead><tbody id="rows"><tr><td colspan="5" style="text-align:center;color:#91a2b8">尚无有效行情快照</td></tr></tbody></table></div>
 <footer>
@@ -47,6 +47,10 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 </footer></main>
 <script>
 let all=[];
+const savedFilter=sessionStorage.getItem("monitor_filter")||"";
+const savedSort=sessionStorage.getItem("monitor_sort")||"volume";
+document.getElementById("filter").value=savedFilter;
+document.getElementById("sort").value=savedSort;
 const fmt=(v,d=2)=>v==null?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:d});
 function render(){
  const q=document.getElementById("filter").value.trim().toUpperCase();
@@ -60,8 +64,9 @@ function render(){
  const movers=all.filter(x=>x.status==="OK"&&x.change_pct>0&&!/warrant|unit|rights/i.test(x.name||"")).sort((a,b)=>b.change_pct-a.change_pct).slice(0,5);
  document.getElementById("movers").innerHTML=movers.map(x=>'<tr><td><b>'+x.symbol+'</b></td><td>'+fmt(x.price,4)+'</td><td class="up">+'+fmt(x.change_pct)+'%</td><td>'+(x.exchange||"—")+'</td></tr>').join("")||'<tr><td colspan="4">暂无可用涨幅数据</td></tr>';
 }
-document.getElementById("filter").addEventListener("input",render);
-document.getElementById("sort").addEventListener("change",render);
+document.getElementById("filter").addEventListener("input",e=>{sessionStorage.setItem("monitor_filter",e.target.value);render()});
+document.getElementById("sort").addEventListener("change",e=>{sessionStorage.setItem("monitor_sort",e.target.value);render()});
+setInterval(()=>location.reload(),60000);
 fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(d=>{
  all=d.quotes||[];
  document.getElementById("coverage").textContent=(d.coverage?.successful??0)+"/"+(d.coverage?.requested??0);
