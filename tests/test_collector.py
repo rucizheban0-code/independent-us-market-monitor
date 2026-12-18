@@ -57,7 +57,7 @@ class CollectorTests(unittest.TestCase):
         )
 
     def test_select_freshest_quote_uses_provider_timestamp_not_observed_at(self):
-        now = 1797573600.0
+        now = collector._timestamp_epoch("2026-12-18T00:40:00Z")
         old = {"symbol":"AAPL","status":"OK","price":250.0,"provider":"Sina",
                "provider_timestamp":"2026-12-17T15:59:00Z","observed_at":"2026-12-18T00:00:00Z"}
         new = {"symbol":"AAPL","status":"OK","price":251.0,"provider":"Yahoo",
