@@ -21,12 +21,58 @@ def parse_dt(value):
     except (TypeError, ValueError):
         return None
 
+
+def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
+    """Conservative snapshot-only watchlist; never emits buy signals or probabilities."""
+    reference = parse_dt(market.get("generated_at"))
+    valid_core = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"]
+    candidates = []
+    for q in valid_core:
+        # Ordinary equities only. ETFs (especially leveraged/inverse products) are
+        # deliberately excluded until instrument-specific risk controls exist.
+        if q.get("instrument_type") != "EQUITY":
+            continue
+        price, change, volume = q.get("price"), q.get("change_pct"), q.get("volume")
+        if not all(isinstance(v, (int, float)) for v in (price, change, volume)):
+            continue
+        if price < 5 or volume < 100000 or not (0.5 <= change <= 4.0):
+            continue
+        quote_time = parse_dt(q.get("provider_timestamp"))
+        if reference is None or quote_time is None:
+            continue
+        age = (reference - quote_time).total_seconds()
+        if age < 0 or age > 600:
+            continue
+        candidates.append({
+            "symbol": q.get("symbol"), "name": q.get("name"), "price": price,
+            "change_pct": change, "volume": volume, "provider": q.get("provider"),
+            "provider_timestamp": q.get("provider_timestamp"),
+            "quote_age_seconds": round(age, 1), "status": "WAIT_CONFIRMATION",
+            "reason": "单次快照初筛通过；仍需日K趋势、相对成交量、波动率、财报/新闻及风险验证。"
+        })
+    candidates.sort(key=lambda x: (x["volume"], x["change_pct"]), reverse=True)
+    return {
+        "ready_count": 0,
+        "wait_count": len(candidates[:20]),
+        "screened_out_count": max(0, len(valid_core) - len(candidates)),
+        "gate": "NOT_VALIDATED",
+        "method": "snapshot_prefilter_only",
+        "candidates": candidates[:20],
+        "limitations": [
+            "观察候选不是买入信号，不提供买入价、止损价或上涨概率。",
+            "仅使用单次报价快照；未验证日K趋势、相对成交量、波动率、基本面、新闻和板块共振。",
+            "只纳入普通股；ETF、杠杆ETF及反向ETF暂不进入候选列表。",
+            "报价必须有可解析时间戳且不超过10分钟。"
+        ]
+    }
+
 def analyze_document(market: dict) -> dict:
     quotes = market.get("quotes", [])
     core_requested = sum(1 for q in quotes if q.get("quote_eligible") is True)
     core = [q for q in quotes if q.get("quote_eligible") is True and q.get("status") == "OK"
             and isinstance(q.get("change_pct"), (int, float))]
     special_count = sum(1 for q in quotes if q.get("quote_eligible") is False)
+    watchlist = build_watch_candidates(market, quotes)
     up = [q for q in core if q["change_pct"] > 0]
     down = [q for q in core if q["change_pct"] < 0]
     flat = [q for q in core if q["change_pct"] == 0]
@@ -103,6 +149,7 @@ def analyze_document(market: dict) -> dict:
         "laggards": [{"symbol":q["symbol"],"name":q.get("name"),"price":q.get("price"),
                       "change_pct":q.get("change_pct"),"volume":q.get("volume")} for q in laggards],
         "benchmarks": benchmarks,
+        "buy_watchlist": watchlist,
         "interpretation": (
             "广度偏强：上涨家数明显占优。" if coverage >= 95 and core and len(up) / len(core) >= 0.60 else
             "广度偏弱：下跌家数占优。" if coverage >= 95 and core and len(down) / len(core) >= 0.60 else
