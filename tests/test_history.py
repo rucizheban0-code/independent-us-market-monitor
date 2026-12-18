@@ -1,5 +1,5 @@
 import importlib.util, unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 ROOT=Path(__file__).resolve().parents[1]
@@ -13,9 +13,12 @@ class HistoricalAnalysisTests(unittest.TestCase):
         self.assertIsNotNone(history.features(rows,20))
     def test_analog_never_uses_unobserved_forward_rows(self):
         rows=[]
+        et=ZoneInfo("America/New_York")
+        start=datetime(2026,1,1,12,0,tzinfo=et)
         for i in range(100):
             p=100+i*0.1
-            rows.append({"timestamp":i*86400,"date":f"2026-{(i//28)+1:02d}-{(i%28)+1:02d}",
+            ts=int((start+timedelta(days=i)).timestamp())
+            rows.append({"timestamp":ts,"date":(start+timedelta(days=i)).date().isoformat(),
                          "close":p,"adjclose":p,"volume":100000+i})
         report=history.analog_report({"symbols":{"TEST":rows}})
         self.assertEqual(report["analysis_type"],"historical_analog_research")
