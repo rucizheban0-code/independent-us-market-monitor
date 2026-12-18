@@ -14,10 +14,35 @@ input{background:var(--panel);color:var(--text);border:1px solid var(--line);bor
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:11px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto}.up{color:var(--green)}.down{color:var(--red)}.warn{color:var(--amber)}
 footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
+.buy-section{margin:18px 0 22px;border:1px solid #35516b;border-radius:14px;background:linear-gradient(145deg,#14243a,#101b2b);padding:14px}
+.buy-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.buy-title{font-size:19px;font-weight:750;margin:0}.buy-tag{font-size:11px;border:1px solid #806a37;color:#f3d18a;border-radius:99px;padding:5px 9px}
+.buy-desc{color:var(--muted);font-size:12px;line-height:1.6;margin:8px 0 12px}
+.buy-states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.buy-state{background:#0c1726;border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.buy-state b{display:block;font-size:13px;margin-bottom:4px}.buy-state span{font-size:11px;color:var(--muted)}
+.buy-empty{margin-top:10px;border:1px dashed #53677f;border-radius:10px;padding:14px;text-align:center;line-height:1.65}
+.buy-empty strong{display:block;font-size:14px}.buy-empty small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+.buy-table-wrap{margin-top:10px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.buy-table-wrap table{min-width:680px}.buy-foot{font-size:11px;color:var(--muted);line-height:1.6;margin-top:9px}
+@media(max-width:520px){.buy-section{padding:11px}.buy-states{gap:6px}.buy-state{padding:8px 6px}.buy-state b{font-size:12px}.buy-state span{font-size:10px}}
+
 @media(max-width:520px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.card{padding:9px}.value{font-size:17px}main{padding:14px 10px}.top{align-items:flex-start}table{font-size:12px;table-layout:fixed;width:100%}th,td{padding:7px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;vertical-align:middle}#quotesPanel th:nth-child(2),#quotesPanel td:nth-child(2),#quotesPanel th:nth-child(5),#quotesPanel td:nth-child(5),#quotesPanel th:nth-child(6),#quotesPanel td:nth-child(6){display:none}#quotesPanel th:nth-child(1),#quotesPanel td:nth-child(1){width:46%}#quotesPanel th:nth-child(3),#quotesPanel td:nth-child(3){width:27%}#quotesPanel th:nth-child(4),#quotesPanel td:nth-child(4){width:27%}#moversPanel th:nth-child(4),#moversPanel td:nth-child(4){display:none}#moversPanel th:nth-child(1),#moversPanel td:nth-child(1){width:46%}#moversPanel th:nth-child(2),#moversPanel td:nth-child(2){width:27%}#moversPanel th:nth-child(3),#moversPanel td:nth-child(3){width:27%}.ticker-code{font-size:11px;letter-spacing:-.2px;overflow-wrap:anywhere}.ticker-meta{font-size:10px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;margin-top:2px}#moversPanel td:nth-child(2),#moversPanel td:nth-child(3),#quotesPanel td:nth-child(3),#quotesPanel td:nth-child(4){font-variant-numeric:tabular-nums;font-size:11px}}
 </style></head>
 <body><main>
 <div class="top"><div><h1>独立美股盯盘看板</h1><div class="sub">独立研究系统 · 公开行情源 · 手机版</div></div><div class="lock">全局禁止实盘执行</div></div>
+<section class="buy-section" id="buyCandidates" aria-labelledby="buyTitle">
+ <div class="buy-head"><h2 class="buy-title" id="buyTitle">① 买入备选区</h2><span class="buy-tag" id="buyGate">模型验证门禁：未通过</span></div>
+ <p class="buy-desc">这里专门放经过多维筛选的候选股票。行情排名、涨幅榜和历史相似度不会自动变成买入信号；只有数据新鲜、风险检查通过且样本外验证达标，才会进入可考虑买入列表。</p>
+ <div class="buy-states">
+  <div class="buy-state"><b>可考虑买入</b><span id="buyReadyCount">0 只 · 仅显示验证通过信号</span></div>
+  <div class="buy-state"><b>等待确认</b><span id="buyWaitCount">待信号引擎接入</span></div>
+  <div class="buy-state"><b>排除 / 风险过高</b><span id="buyRejectCount">待风险过滤器接入</span></div>
+ </div>
+ <div class="buy-empty" id="buyEmpty"><strong>目前没有可发布的已验证买入信号</strong><small>当前模型尚未达到样本外发布门槛。此处暂不展示虚构概率、买入价或止损价。</small></div>
+ <div class="buy-table-wrap" hidden id="buyTableWrap"><table><thead><tr><th>代码</th><th>现价</th><th>信号状态</th><th>参考买入区间</th><th>失效条件</th><th>验证概率</th><th>数据时间</th></tr></thead><tbody id="buyRows"></tbody></table></div>
+ <div class="buy-foot">候选发布规则：先通过行情质量与流动性检查，再通过趋势/量价/事件/风险交叉验证；概率必须来自无未来数据泄漏的样本外校准。该区域仅提供研究参考，不自动下单。</div>
+</section>
 <section class="grid">
 <div class="card"><div class="label">核心行情覆盖</div><div class="value" id="coverage">—</div></div>
 <div class="card"><div class="label">有效报价</div><div class="value" id="success">—</div></div>
