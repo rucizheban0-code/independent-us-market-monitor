@@ -216,7 +216,7 @@ def analyze_document(market: dict) -> dict:
             "aggregation_integrity": "PASS" if aggregation_integrity else "FAIL",
             "analysis_chunks": len(analysis_chunks), "analysis_chunk_size": analysis_chunk_size,
             "chunk_summaries": chunk_summaries,
-            "gate": ("NO_FRESH_QUOTES" if not core else "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity and duplicate_quote_rows == 0 else "PARTIAL")
+            "gate": ("NO_FRESH_QUOTES" if not core and core_received and missing_timestamps == 0 and invalid_timestamps == 0 and future_timestamps == 0 else "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity and duplicate_quote_rows == 0 else "PARTIAL")
         },
         "time_quality": {
             "age_reference": "provider_timestamp_vs_observed_at",
