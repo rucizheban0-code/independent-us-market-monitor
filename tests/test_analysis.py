@@ -75,7 +75,6 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report["quality"]["core_successful"], 1)
         self.assertEqual(report["quality"]["stale_or_untimestamped_excluded"], 1)
         self.assertEqual(report["time_quality"]["max_quote_age_seconds"], 1200.0)
-        self.assertEqual(report["quality"]["gate"], "PASS" if False else "NO_FRESH_QUOTES")
 
     def test_missing_provider_timestamp_is_not_silently_ignored(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
@@ -136,6 +135,15 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report["breadth"]["up"], 1)
         self.assertEqual(report["breadth"]["down"], 1)
         self.assertEqual(report["quality"]["gate"], "PARTIAL")
+
+    def test_all_stale_quotes_publish_no_fresh_quotes_state(self):
+        market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
+            {"symbol":"STALE","status":"OK","quote_eligible":True,"change_pct":-1.0,"price":10,"volume":200000,
+             "provider_timestamp":"2026-12-18T04:40:00Z","observed_at":"2026-12-18T05:00:00Z"}
+        ]}
+        report = analysis.analyze_document(market)
+        self.assertEqual(report["quality"]["core_successful"], 0)
+        self.assertEqual(report["quality"]["gate"], "NO_FRESH_QUOTES")
 
 
 if __name__ == "__main__":
