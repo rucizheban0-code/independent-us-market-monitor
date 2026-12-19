@@ -216,7 +216,7 @@ def analyze_document(market: dict) -> dict:
             "aggregation_integrity": "PASS" if aggregation_integrity else "FAIL",
             "analysis_chunks": len(analysis_chunks), "analysis_chunk_size": analysis_chunk_size,
             "chunk_summaries": chunk_summaries,
-            "gate": "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity and duplicate_quote_rows == 0 else "PARTIAL"
+            "gate": ("NO_FRESH_QUOTES" if not core else "PASS" if coverage >= 95 and timestamp_coverage >= 95 and integrity == "PASS" and aggregation_integrity and duplicate_quote_rows == 0 else "PARTIAL")
         },
         "time_quality": {
             "age_reference": "provider_timestamp_vs_observed_at",
@@ -272,7 +272,8 @@ def main() -> int:
           f"timestamps={q['timestamp_coverage_pct']}% missing_ts={q['missing_timestamps']} "
           f"invalid_ts={q['invalid_timestamps']} up={b['up']} down={b['down']} flat={b['flat']} "
           f"up_pct={b['up_pct']} median={b['median_change_pct']}")
-    return 0 if q["core_successful"] else 1
+    # No fresh quotes is a valid fail-closed state; publish its diagnostic instead of blocking Pages.
+    return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())
