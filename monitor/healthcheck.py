@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from urllib.error import URLError
 
 BASE = "https://rucizheban0-code.github.io/independent-us-market-monitor/data/"
-FILES = ("market.json", "analysis.json", "universe.json", "history_analysis.json")
+REQUIRED_FILES = ("market.json", "analysis.json")
+OPTIONAL_FILES = ("universe.json", "history_analysis.json")
 
 def fetch_json(name: str):
     request = urllib.request.Request(BASE + name, headers={"User-Agent": "market-monitor-health-audit/1.0", "Cache-Control": "no-cache"})
@@ -33,12 +34,20 @@ def parse_time(value):
 def main():
     errors, warnings = [], []
     docs = {}
-    for name in FILES:
+    for name in REQUIRED_FILES:
         try:
             docs[name] = fetch_json(name)
             print(f"PASS deployed {name}: JSON parsed")
         except Exception as exc:
             errors.append(f"{name}: fetch/parse failed: {exc}")
+    # These datasets are generated on the six-hour maintenance cadence.
+    # Their absence between maintenance deployments is not a live-pipeline failure.
+    for name in OPTIONAL_FILES:
+        try:
+            docs[name] = fetch_json(name)
+            print(f"PASS optional deployed {name}: JSON parsed")
+        except Exception as exc:
+            warnings.append(f"optional {name} not currently published: {exc}")
 
     market = docs.get("market.json")
     analysis = docs.get("analysis.json")
@@ -85,6 +94,10 @@ def main():
             print("INFO analysis quality=" + json.dumps(quality, ensure_ascii=False, separators=(",", ":"))[:1200])
             if quality.get("gate") == "FAIL":
                 errors.append("analysis.json: quality gate FAIL")
+            elif quality.get("gate") == "NO_FRESH_QUOTES":
+                warnings.append("no quote is fresh within five minutes; live breadth is intentionally withheld")
+            elif quality.get("gate") != "PASS":
+                warnings.append(f"analysis quality gate is {quality.get('gate')}; rankings/probabilities must remain withheld")
     for item in warnings:
         print("WARNING " + item)
     for item in errors:
