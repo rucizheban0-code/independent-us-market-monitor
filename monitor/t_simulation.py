@@ -84,6 +84,8 @@ def simulate_symbol(symbol, payload, fee_bps=5.0, max_trades=2):
         recent_closes = [float(x["close"]) for x in prior[-10:]]
         drift = abs(recent_closes[-1] / recent_closes[0] - 1) if recent_closes[0] else 1
         range_ok = 0.003 <= width <= 0.035 and drift <= 0.012 and lower <= price <= upper
+        if len(trades) >= max_trades:
+            range_ok = False
         vwap = _vwap(bar)
         fee = fee_bps / 10000.0
         if floating == 0 and range_ok and price <= lower + (upper - lower) * 0.25 and price <= vwap:
