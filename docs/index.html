@@ -148,7 +148,7 @@ function applyYahooTick(t){
 }
 function connectLiveStream(){
  if(liveSocket&&(liveSocket.readyState===WebSocket.OPEN||liveSocket.readyState===WebSocket.CONNECTING))return;
- setLiveStatus("正在连接 Yahoo Finance 公共行情流（重点标的）…","live-warn");
+ setLiveStatus("正在连接 Yahoo Finance 全市场行情流…","live-warn");
  try{
   const ws=new WebSocket("wss://streamer.finance.yahoo.com/?version=2");liveSocket=ws;
   ws.onopen=()=>{
