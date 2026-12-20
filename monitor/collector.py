@@ -219,6 +219,69 @@ def yahoo_symbol_candidates(symbol: str) -> list[str]:
     return candidates
 
 
+ALPACA_DATA_BASE = "https://data.alpaca.markets/v2/stocks/snapshots"
+ALPACA_BATCH_SIZE = 100
+
+def fetch_alpaca_snapshot_batch(symbols: list[str], metadata: dict[str, dict], api_key: str, api_secret: str, feed: str = "iex") -> tuple[dict[str, dict], str | None]:
+    """Fetch a bounded batch of Alpaca stock snapshots; never uses trading endpoints."""
+    if not symbols:
+        return {}, None
+    params = urllib.parse.urlencode({"symbols": ",".join(symbols), "feed": feed})
+    req = urllib.request.Request(ALPACA_DATA_BASE + "?" + params, headers={
+        "APCA-API-KEY-ID": api_key,
+        "APCA-API-SECRET-KEY": api_secret,
+        "User-Agent": "independent-us-market-monitor/0.4",
+        "Accept": "application/json"
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        snapshots = payload.get("snapshots") or {}
+        found = {}
+        for symbol, snap in snapshots.items():
+            meta = metadata.get(symbol, {})
+            trade = snap.get("latestTrade") or {}
+            minute = snap.get("minuteBar") or {}
+            daily = snap.get("dailyBar") or {}
+            previous = snap.get("prevDailyBar") or {}
+            price = _num(trade.get("p"))
+            stamp = trade.get("t")
+            basis = "latest_trade"
+            if price is None:
+                price = _num(minute.get("c"))
+                stamp = minute.get("t")
+                basis = "minute_bar"
+            if price is None or not stamp:
+                continue
+            try:
+                dt = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    continue
+                provider_timestamp = dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+            except (TypeError, ValueError):
+                continue
+            prev_close = _num(previous.get("c"))
+            change_pct = ((price / prev_close) - 1) * 100 if prev_close and prev_close > 0 else None
+            found[symbol] = {
+                "symbol": symbol, "name": meta.get("name"), "exchange": meta.get("exchange"),
+                **instrument_fields(meta), "price": price,
+                "change_pct": round(change_pct, 4) if change_pct is not None else None,
+                "open": _num(daily.get("o")), "high": _num(daily.get("h")),
+                "low": _num(daily.get("l")), "volume": _num(daily.get("v")),
+                "provider": "Alpaca Market Data (" + feed.upper() + ")",
+                "provider_timestamp": provider_timestamp, "quote_basis": basis,
+                "observed_at": utc_now(), "currency": "USD", "status": "OK"
+            }
+        return found, None
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try: detail = exc.read().decode("utf-8", errors="replace")[:180]
+        except Exception: pass
+        return {}, f"HTTP {exc.code}: {detail}"
+    except Exception as exc:
+        return {}, f"{type(exc).__name__}: {str(exc)[:160]}"
+
+
 def fetch_yahoo_quote(symbol: str, meta: dict | None = None) -> dict:
     observed_at = utc_now()
     last_error = None
@@ -320,6 +383,39 @@ def main() -> int:
         sina_batches_success += 1
         sina_chunk_audit.append({"chunk": index, "requested": len(sina_batches[index]),
                                  "received": len(found), "status": "OK" if found else "EMPTY"})
+
+    # Optional Alpaca Market Data REST cross-check. Credentials are read only
+    # from runner environment secrets; the paper trading endpoint is never called.
+    alpaca_key = os.environ.get("APCA_API_KEY_ID", "").strip()
+    alpaca_secret = os.environ.get("APCA_API_SECRET_KEY", "").strip()
+    alpaca_feed = os.environ.get("ALPACA_DATA_FEED", "iex").strip().lower()
+    alpaca_requested = 0
+    alpaca_batches_success = 0
+    alpaca_errors = []
+    alpaca_received = 0
+    if alpaca_key and alpaca_secret:
+        alpaca_targets = [s for s in symbols if instrument_fields(metadata.get(s, {}))["quote_eligible"]]
+        alpaca_batches = [alpaca_targets[i:i + ALPACA_BATCH_SIZE] for i in range(0, len(alpaca_targets), ALPACA_BATCH_SIZE)]
+        alpaca_requested = len(alpaca_batches)
+        with ThreadPoolExecutor(max_workers=min(4, MAX_WORKERS)) as pool:
+            futures = {pool.submit(fetch_alpaca_snapshot_batch, batch, metadata, alpaca_key, alpaca_secret, alpaca_feed): i
+                       for i, batch in enumerate(alpaca_batches)}
+            results = []
+            for future in as_completed(futures):
+                i = futures[future]
+                try: found, error = future.result()
+                except Exception as exc: found, error = {}, f"{type(exc).__name__}: {str(exc)[:160]}"
+                results.append((i, found, error))
+        for i, found, error in sorted(results, key=lambda x: x[0]):
+            if error:
+                alpaca_errors.append({"batch": i, "requested": len(alpaca_batches[i]), "error": error})
+                continue
+            alpaca_batches_success += 1
+            alpaca_received += len(found)
+            for symbol, candidate in found.items():
+                chosen = select_freshest_quote([quotes_by_symbol.get(symbol), candidate])
+                if chosen:
+                    quotes_by_symbol[symbol] = chosen
 
     # Yahoo is a bounded secondary source, not a 24/7 polling dependency.
     # Outside the US extended session its chart endpoint mostly returns old bars,
@@ -444,8 +540,8 @@ def main() -> int:
             error_instrument_counts[kind] = error_instrument_counts.get(kind, 0) + 1
     document = {
         "schema_version": 3, "generated_at": utc_now(),
-        "source": "Sina full-universe best-effort + Yahoo priority cross-check and bounded stale-sample fallback during US extended hours; newest valid provider timestamp wins",
-        "source_priority": ["Sina hq.sinajs.cn (full-universe best-effort)", "Yahoo Finance chart (priority cross-check + bounded stale-sample/missing fallback during US extended hours)"],
+        "source": "Sina full-universe best-effort + optional Alpaca Market Data snapshots + Yahoo priority cross-check; newest valid provider timestamp wins",
+        "source_priority": ["Alpaca Market Data snapshots (optional authenticated IEX feed)", "Sina hq.sinajs.cn (full-universe best-effort)", "Yahoo Finance chart (priority cross-check + bounded stale-sample/missing fallback during US extended hours)"],
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"universe_count": len(symbols),
                      "requested": core_requested, "successful": core_successful, "failed": core_failed,
@@ -461,9 +557,12 @@ def main() -> int:
                      "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
                      "sina_parallel_workers": min(4, MAX_WORKERS), "sina_chunk_audit": sina_chunk_audit,
                      "yahoo_rate_limit_circuit_open": rate_limited, "priority_timestamp_arbitrated": timestamp_arbitrated,
+                     "alpaca_enabled": bool(alpaca_key and alpaca_secret), "alpaca_feed": alpaca_feed if alpaca_key and alpaca_secret else None,
+                     "alpaca_batches_requested": alpaca_requested, "alpaca_batches_success": alpaca_batches_success,
+                     "alpaca_snapshots_received": alpaca_received, "alpaca_errors": alpaca_errors[:10],
                      "provider_counts": provider_counts, "error_counts": error_counts, "error_http_status_counts": error_http_status_counts, "error_instrument_counts": error_instrument_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
-        "sina_batch_errors": sina_errors[:10],
+        "sina_batch_errors": sina_errors[:10], "alpaca_batch_errors": alpaca_errors[:10],
         "execution_authorized": False, "quotes": quotes
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
