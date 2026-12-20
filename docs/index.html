@@ -88,7 +88,7 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <h2>市场异动 · 涨幅前五</h2><div class="panel" id="moversPanel"><table><thead><tr><th>代码</th><th>最新价</th><th>涨跌幅</th><th>交易所</th></tr></thead><tbody id="movers"><tr><td colspan="4">等待行情</td></tr></tbody></table></div>
 <div class="panel" id="quotesPanel"><table><thead><tr><th>代码</th><th>交易所</th><th>最新价</th><th>涨跌幅</th><th>成交量</th><th>状态</th></tr></thead><tbody id="rows"><tr><td colspan="5" style="text-align:center;color:#91a2b8">尚无有效行情快照</td></tr></tbody></table></div>
 <footer>
-<div>数据说明：证券池来自 Nasdaq Trader 公开证券目录及补充名录，保留重点观察标的；行情优先尝试新浪批量接口，缺口由 Yahoo Finance 补充。两者均非交易所直连行情，可能延迟、限流或中断；实际覆盖以本轮成功报价及数据时间戳为准。</div>
+<div>数据说明：全市场快照使用新浪批量行情及 Yahoo Finance 补缺；重点标的另接 Yahoo Finance 非官方 WebSocket 公共行情流（无密钥、非交易所直连、无SLA，可能延迟或断流；仅作个人研究观察）。推送覆盖以实际收到报价的标的及其行情时间戳为准。</div>
 <div>研究观察用途，不构成投资建议。系统不连接券商账户，不保存交易凭证，不具备下单能力。</div>
 <div>报价时间与采集时间分开记录；错误或缺失数据不会伪装成有效报价。</div>
 </footer></main>
@@ -98,7 +98,60 @@ const liveBaselines=new Map();
 let liveSocket=null,liveMessages=0,liveRenderQueued=false;
 function setLiveStatus(message,state=""){const el=document.getElementById("liveStatus");if(!el)return;el.textContent=message;el.className="live-status"+(state?" "+state:"");}
 function queueLiveRender(){if(liveRenderQueued)return;liveRenderQueued=true;requestAnimationFrame(()=>{liveRenderQueued=false;render();});}
-function connectLiveStream(){setLiveStatus("实时推送已暂停：当前未启用免费实时行情源","live-warn");}
+function decodeYahooPricing(base64){
+ const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let p=0,out={};
+ const varint=()=>{let n=0n,shift=0n;while(p<bytes.length){const b=bytes[p++];n|=BigInt(b&127)<<shift;if(!(b&128))break;shift+=7n;}return n;};
+ const zigzag=n=>Number((n>>1n)^(-(n&1n)));
+ const str=()=>{const len=Number(varint()),end=p+len,v=new TextDecoder().decode(bytes.subarray(p,end));p=end;return v;};
+ while(p<bytes.length){const tag=Number(varint()),field=tag>>>3,wire=tag&7;
+  if(wire===0){const v=varint();out[field]=[3,9,14,19,22,24,27].includes(field)?zigzag(v):Number(v);}
+  else if(wire===2){const v=str();if([1,4,5,13,18,30,31].includes(field))out[field]=v;}
+  else if(wire===5){out[field]=view.getFloat32(p,true);p+=4;}
+  else if(wire===1){out[field]=view.getFloat64(p,true);p+=8;}
+  else throw Error("Unsupported protobuf wire type "+wire);
+ }return out;
+}
+const yahooSymbols=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","AVGO","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU","QLD","QID","SSO","SDS","USD","SSG","FNGU","FNGD","LABU","LABD","NVDL","NVDQ","CONL","CONY","MSTU","MSTZ","BITX","BITI"];
+let yahooReconnectTimer=null,yahooHeartbeatTimer=null,yahooLastMessageAt=0,yahooReconnectDelay=5000;
+function applyYahooTick(t){
+ const symbol=String(t[1]||"").toUpperCase(),price=Number(t[2]),stamp=Number(t[3]);
+ if(!symbol||!Number.isFinite(price)||price<=0||!Number.isFinite(stamp)||stamp<=0)return false;
+ let row=all.find(x=>x.symbol===symbol);
+ if(!row){row={symbol,name:t[13]||symbol,instrument_type:"UNKNOWN",quote_eligible:true};all.push(row);}
+ row.price=price;row.provider="Yahoo Finance WebSocket";row.provider_timestamp=new Date(stamp*1000).toISOString();row.observed_at=new Date().toISOString();row.status="OK";row.live_stream=true;
+ if(Number.isFinite(Number(t[8])))row.change_pct=Number(t[8]);
+ if(Number.isFinite(Number(t[9])))row.volume=Number(t[9]);
+ if(Number.isFinite(Number(t[10])))row.high=Number(t[10]);
+ if(Number.isFinite(Number(t[11])))row.low=Number(t[11]);
+ if(Number.isFinite(Number(t[15])))row.open=Number(t[15]);
+ if(Number.isFinite(Number(t[16])))row.previous_close=Number(t[16]);
+ if(t[5])row.exchange=t[5];
+ return true;
+}
+function connectLiveStream(){
+ if(liveSocket&&(liveSocket.readyState===WebSocket.OPEN||liveSocket.readyState===WebSocket.CONNECTING))return;
+ setLiveStatus("正在连接 Yahoo Finance 公共行情流（重点标的）…","live-warn");
+ try{
+  const ws=new WebSocket("wss://streamer.finance.yahoo.com/?version=2");liveSocket=ws;
+  ws.onopen=()=>{
+   yahooReconnectDelay=5000;yahooLastMessageAt=Date.now();const sub=JSON.stringify({subscribe:yahooSymbols});ws.send(sub);
+   if(yahooHeartbeatTimer)clearInterval(yahooHeartbeatTimer);
+   yahooHeartbeatTimer=setInterval(()=>{if(ws.readyState===WebSocket.OPEN)ws.send(sub);},15000);
+   setLiveStatus("Yahoo 行情流已连接，等待首条有效报价…","live-warn");
+  };
+  ws.onmessage=event=>{if(typeof event.data!=="string")return;try{const tick=decodeYahooPricing(event.data);if(applyYahooTick(tick)){
+   yahooLastMessageAt=Date.now();liveMessages++;
+   if(liveMessages===1||liveMessages%5===0){const age=Math.max(0,Math.round(Date.now()-Number(tick[3])*1000));setLiveStatus("实时推送已连接 · Yahoo Finance · "+liveMessages+" 条更新 · 最近报价时差 "+age+" 秒（重点标的）","live-on");}
+   queueLiveRender();
+  }}catch(err){console.warn("Yahoo stream decode:",err);}};
+  ws.onerror=()=>setLiveStatus("Yahoo 行情流连接异常，正在尝试重连…","live-warn");
+  ws.onclose=()=>{if(yahooHeartbeatTimer)clearInterval(yahooHeartbeatTimer);yahooHeartbeatTimer=null;if(liveSocket===ws)liveSocket=null;
+   setLiveStatus("Yahoo 行情流已断开，"+Math.round(yahooReconnectDelay/1000)+" 秒后重连","live-warn");
+   if(yahooReconnectTimer)clearTimeout(yahooReconnectTimer);yahooReconnectTimer=setTimeout(connectLiveStream,yahooReconnectDelay);yahooReconnectDelay=Math.min(yahooReconnectDelay*2,60000);};
+ }catch(err){setLiveStatus("Yahoo 行情流启动失败："+String(err.message||err),"live-warn");if(yahooReconnectTimer)clearTimeout(yahooReconnectTimer);yahooReconnectTimer=setTimeout(connectLiveStream,yahooReconnectDelay);}
+}
+setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN&&yahooLastMessageAt&&Date.now()-yahooLastMessageAt>45000)setLiveStatus("Yahoo 已连接，但超过45秒未收到新报价；可能休市或行情源无更新","live-warn");},15000);
 let activeBuyTab="waiting";
 let buyData={stocks:[],levered:[],rejectedCount:0};
 function safeGet(key,fallback){try{return sessionStorage.getItem(key)||fallback}catch(_){return fallback}}
@@ -167,7 +220,7 @@ setInterval(()=>location.reload(),60000);
 fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(d=>{
  all=d.quotes||[];
  all.forEach(x=>{const price=Number(x.price),change=Number(x.change_pct);if(Number.isFinite(price)&&price>0&&Number.isFinite(change)&&change>-100)liveBaselines.set(x.symbol,price/(1+change/100));});
- setLiveStatus("实时推送已暂停：当前未启用免费实时行情源","live-warn");
+ connectLiveStream();
  document.getElementById("coverage").textContent=(d.coverage?.core_successful??d.coverage?.successful??0)+"/"+(d.coverage?.core_requested??d.coverage?.requested??0);
  document.getElementById("success").textContent=String(d.coverage?.core_successful??d.coverage?.successful??0);
  document.getElementById("updated").textContent=d.generated_at||"—";
