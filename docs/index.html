@@ -123,8 +123,8 @@ function buildYahooSubscriptions(){
   const marketSymbol=String(row.symbol).trim().toUpperCase();
   if(!/^[A-Z0-9^=.-]{1,20}$/.test(marketSymbol)||seen.has(marketSymbol))continue;
   seen.add(marketSymbol);
-  const yahooSymbol=marketSymbol.replace(/\\./g,"-");
-  symbols.push(yahooSymbol);yahooSymbolToMarketSymbol.set(yahooSymbol,marketSymbol);marketRowsBySymbol.set(marketSymbol,row);
+  const yahooSymbol=marketSymbol.replace(/\./g,"-");
+  symbols.push(yahooSymbol);yahooSymbolToMarketSymbol.set(yahooSymbol,marketSymbol);yahooSymbolToMarketSymbol.set(marketSymbol,marketSymbol);marketRowsBySymbol.set(marketSymbol,row);
  }
  yahooSymbols=symbols;yahooSubscriptionTotal=symbols.length;
  return symbols;
