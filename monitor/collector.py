@@ -96,6 +96,29 @@ def _sina_timestamp(value):
     except Exception:
         return None
 
+def is_us_extended_session(now: datetime | None = None) -> bool:
+    """Yahoo cross-checks are useful only during the US extended session (weekdays 04:00–20:00 ET)."""
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    return local.weekday() < 5 and local.hour >= 4 and local.hour < 20
+
+
+def select_stale_sample(symbols: list[str], now: datetime | None = None, limit: int = 60) -> list[str]:
+    """Rotate a small stale-Sina sample every half hour; avoid unbounded Yahoo requests."""
+    now = now or datetime.now(timezone.utc)
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    if local.minute not in range(0, 5) and local.minute not in range(30, 35):
+        return []
+    if not symbols:
+        return []
+    bucket = int(now.timestamp() // 1800)
+    ordered = sorted(set(symbols))
+    start = (bucket * limit) % len(ordered)
+    return [ordered[(start + i) % len(ordered)] for i in range(min(limit, len(ordered)))]
+
+
 def _timestamp_epoch(value: str | None):
     """Parse provider event time; never substitute local fetch time for market time."""
     if not value:
@@ -298,27 +321,30 @@ def main() -> int:
         sina_chunk_audit.append({"chunk": index, "requested": len(sina_batches[index]),
                                  "received": len(found), "status": "OK" if found else "EMPTY"})
 
-    # Cross-check curated high-priority symbols against Yahoo even when Sina returned
-    # a quote. Choose by provider event timestamp, not by fetch/observation time.
+    # Yahoo is a bounded secondary source, not a 24/7 polling dependency.
+    # Outside the US extended session its chart endpoint mostly returns old bars,
+    # so skip requests rather than repeatedly downloading stale data.
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     priority = [str(s).strip().upper() for s in config.get("priority_symbols", []) if str(s).strip()]
     priority = [s for s in priority if s in symbols]
+    yahoo_session_active = is_us_extended_session()
     timestamp_arbitrated = 0
-    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, 8)) as pool:
-        futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in priority}
-        for future in as_completed(futures):
-            symbol = futures[future]
-            try:
-                yahoo_candidate = future.result()
-            except Exception as exc:
-                yahoo_candidate = {"symbol": symbol, "status": "ERROR", "price": None,
-                                   "provider": "Yahoo Finance chart", "provider_timestamp": None,
-                                   "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
-            current_candidate = quotes_by_symbol.get(symbol)
-            chosen = select_freshest_quote([current_candidate, yahoo_candidate])
-            if chosen:
-                quotes_by_symbol[symbol] = chosen
-                timestamp_arbitrated += 1
+    if yahoo_session_active:
+        with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, 8)) as pool:
+            futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in priority}
+            for future in as_completed(futures):
+                symbol = futures[future]
+                try:
+                    yahoo_candidate = future.result()
+                except Exception as exc:
+                    yahoo_candidate = {"symbol": symbol, "status": "ERROR", "price": None,
+                                       "provider": "Yahoo Finance chart", "provider_timestamp": None,
+                                       "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+                current_candidate = quotes_by_symbol.get(symbol)
+                chosen = select_freshest_quote([current_candidate, yahoo_candidate])
+                if chosen:
+                    quotes_by_symbol[symbol] = chosen
+                    timestamp_arbitrated += 1
 
     missing_all = [s for s in symbols if s not in quotes_by_symbol]
     missing = [s for s in missing_all if instrument_fields(metadata.get(s, {}))["quote_eligible"]]
@@ -336,10 +362,24 @@ def main() -> int:
     yahoo_results = []
     yahoo_attempted = 0
     rate_limited = False
+    # During the US extended session, sample at most 60 stale Sina quotes
+    # every 30 minutes. This diagnoses/repairs a stale subset without turning
+    # the entire 13k-symbol universe into thousands of Yahoo single-symbol calls.
+    stale_core = []
+    if yahoo_session_active:
+        now_epoch = datetime.now(timezone.utc).timestamp()
+        for symbol, quote in quotes_by_symbol.items():
+            if symbol in priority or quote.get("quote_eligible") is not True or quote.get("status") != "OK":
+                continue
+            stamp = _timestamp_epoch(quote.get("provider_timestamp"))
+            if stamp is None or now_epoch - stamp > 300:
+                stale_core.append(symbol)
+    stale_sample = select_stale_sample(stale_core)
+    fallback_targets = list(dict.fromkeys(missing + stale_sample)) if yahoo_session_active else []
     # Process bounded chunks. If Yahoo starts returning 429s, open a circuit
     # instead of hammering it with thousands of doomed requests.
-    for offset in range(0, len(missing), 120):
-        batch = missing[offset:offset + 120]
+    for offset in range(0, len(fallback_targets), 120):
+        batch = fallback_targets[offset:offset + 120]
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futures = {pool.submit(fetch_yahoo_quote, s, metadata.get(s)): s for s in batch}
             batch_results = []
@@ -358,7 +398,15 @@ def main() -> int:
             rate_limited = True
             break
     for record in yahoo_results:
-        quotes_by_symbol[record["symbol"]] = record
+        symbol = record["symbol"]
+        current_candidate = quotes_by_symbol.get(symbol)
+        # A Yahoo response replaces a Sina row only when its provider timestamp
+        # is demonstrably newer; fetch time alone never wins.
+        chosen = select_freshest_quote([current_candidate, record])
+        if chosen:
+            quotes_by_symbol[symbol] = chosen
+        elif current_candidate is None:
+            quotes_by_symbol[symbol] = record
     if rate_limited:
         attempted_symbols = {r["symbol"] for r in yahoo_results}
         for symbol in missing:
@@ -396,8 +444,8 @@ def main() -> int:
             error_instrument_counts[kind] = error_instrument_counts.get(kind, 0) + 1
     document = {
         "schema_version": 3, "generated_at": utc_now(),
-        "source": "Sina full-universe best-effort + Yahoo cross-check for priority symbols; newest valid provider timestamp wins",
-        "source_priority": ["Sina hq.sinajs.cn (full-universe best-effort)", "Yahoo Finance chart (priority-symbol timestamp cross-check + fallback)"],
+        "source": "Sina full-universe best-effort + Yahoo priority cross-check and bounded stale-sample fallback during US extended hours; newest valid provider timestamp wins",
+        "source_priority": ["Sina hq.sinajs.cn (full-universe best-effort)", "Yahoo Finance chart (priority cross-check + bounded stale-sample/missing fallback during US extended hours)"],
         "universe_source": "Nasdaq Trader directories + optional Nasdaq screener supplement + curated priority symbols",
         "coverage": {"universe_count": len(symbols),
                      "requested": core_requested, "successful": core_successful, "failed": core_failed,
@@ -408,7 +456,8 @@ def main() -> int:
                      "all_instrument_quotes_ok": ok, "noncore_successful": noncore_successful,
                      "noncore_skipped": noncore_skipped_count, "special_instruments": special_instruments,
                      "sina_eligible": len(sina_symbols), "sina_success": sum(1 for q in quotes if q.get("provider") == "Sina hq.sinajs.cn"),
-                     "yahoo_fallback_requested": len(missing), "yahoo_fallback_attempted": yahoo_attempted,
+                     "yahoo_fallback_requested": len(fallback_targets), "yahoo_fallback_attempted": yahoo_attempted,
+                     "yahoo_session_active": yahoo_session_active, "yahoo_stale_sample_requested": len(stale_sample),
                      "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
                      "sina_parallel_workers": min(4, MAX_WORKERS), "sina_chunk_audit": sina_chunk_audit,
                      "yahoo_rate_limit_circuit_open": rate_limited, "priority_timestamp_arbitrated": timestamp_arbitrated,
