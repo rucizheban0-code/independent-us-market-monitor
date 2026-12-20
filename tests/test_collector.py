@@ -105,6 +105,29 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(collector.classify_instrument("Annaly Capital Management Inc 6.95% Series F"), "PREFERRED")
         self.assertEqual(collector.classify_instrument("SCE TRUST VI"), "PREFERRED")
 
+    def test_alpaca_snapshot_parser_uses_latest_trade_and_iex_source(self):
+        payload = {
+            "AAPL": {
+                "latestTrade": {"p": 251.25, "t": "2026-12-18T15:30:00Z"},
+                "minuteBar": {"c": 251.20, "t": "2026-12-18T15:30:00Z"},
+                "dailyBar": {"o": 250.0, "h": 252.0, "l": 249.0, "v": 100000},
+                "prevDailyBar": {"c": 248.0}
+            }
+        }
+        response = io.BytesIO(json.dumps(payload).encode("utf-8"))
+        with patch.object(collector.urllib.request, "urlopen", return_value=response) as mocked:
+            records, error = collector.fetch_alpaca_snapshot_batch(
+                ["AAPL"], {"AAPL": {"name": "Apple Inc."}}, "test-key", "test-secret", "iex"
+            )
+        self.assertIsNone(error)
+        self.assertEqual(records["AAPL"]["price"], 251.25)
+        self.assertEqual(records["AAPL"]["provider"], "Alpaca Market Data (IEX)")
+        self.assertEqual(records["AAPL"]["provider_timestamp"], "2026-12-18T15:30:00Z")
+        request = mocked.call_args.args[0]
+        self.assertIn("feed=iex", request.full_url)
+        self.assertEqual(request.get_header("Apca-api-key-id"), "test-key")
+        self.assertEqual(request.get_header("Apca-api-secret-key"), "test-secret")
+
     def test_yahoo_share_class_alias_preserves_original_symbol(self):
         self.assertEqual(collector.yahoo_symbol_candidates("BRK.B"), ["BRK.B", "BRK-B"])
         self.assertEqual(collector.yahoo_symbol_candidates("AAPL"), ["AAPL"])
