@@ -56,6 +56,23 @@ class CollectorTests(unittest.TestCase):
             "2026-12-18T05:17:17Z"
         )
 
+    def test_yahoo_crosscheck_only_runs_during_us_extended_session(self):
+        from datetime import datetime, timezone
+        self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc)))
+        self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 21, 2, 0, tzinfo=timezone.utc)))
+        self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)))
+
+    def test_stale_sample_is_bounded_rotating_and_only_at_half_hour_windows(self):
+        from datetime import datetime, timezone
+        symbols = [f"SYM{i:03d}" for i in range(200)]
+        first = collector.select_stale_sample(symbols, datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc))
+        second = collector.select_stale_sample(symbols, datetime(2026, 12, 21, 12, 30, tzinfo=timezone.utc))
+        off_window = collector.select_stale_sample(symbols, datetime(2026, 12, 21, 12, 7, tzinfo=timezone.utc))
+        self.assertEqual(len(first), 60)
+        self.assertEqual(len(second), 60)
+        self.assertNotEqual(first, second)
+        self.assertEqual(off_window, [])
+
     def test_select_freshest_quote_uses_provider_timestamp_not_observed_at(self):
         now = collector._timestamp_epoch("2026-12-18T00:40:00Z")
         old = {"symbol":"AAPL","status":"OK","price":250.0,"provider":"Sina",
