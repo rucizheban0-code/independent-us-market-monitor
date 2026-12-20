@@ -236,7 +236,11 @@ def fetch_alpaca_snapshot_batch(symbols: list[str], metadata: dict[str, dict], a
     try:
         with urllib.request.urlopen(req, timeout=20) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        snapshots = payload.get("snapshots") or {}
+        # Alpaca's multi-symbol snapshots endpoint returns a symbol-keyed
+        # object directly (not always wrapped in a "snapshots" member).
+        snapshots = payload.get("snapshots") if isinstance(payload, dict) else None
+        if not isinstance(snapshots, dict):
+            snapshots = payload if isinstance(payload, dict) else {}
         found = {}
         for symbol, snap in snapshots.items():
             meta = metadata.get(symbol, {})
