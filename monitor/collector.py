@@ -561,9 +561,18 @@ def main() -> int:
                      "sina_batches_attempted": sina_batches_attempted, "sina_batches_success": sina_batches_success,
                      "sina_parallel_workers": min(4, MAX_WORKERS), "sina_chunk_audit": sina_chunk_audit,
                      "yahoo_rate_limit_circuit_open": rate_limited, "priority_timestamp_arbitrated": timestamp_arbitrated,
-                     "alpaca_enabled": bool(alpaca_key and alpaca_secret), "alpaca_feed": alpaca_feed if alpaca_key and alpaca_secret else None,
+                     "alpaca_enabled": bool(alpaca_key and alpaca_secret),
+                     "alpaca_status": (
+                         "DISABLED_MISSING_CREDENTIALS" if not (alpaca_key and alpaca_secret)
+                         else "ERROR" if alpaca_errors and alpaca_batches_success == 0
+                         else "PARTIAL" if alpaca_errors
+                         else "CONNECTED_NO_SNAPSHOTS" if alpaca_requested and alpaca_received == 0
+                         else "CONNECTED"
+                     ),
+                     "alpaca_feed": alpaca_feed if alpaca_key and alpaca_secret else None,
                      "alpaca_batches_requested": alpaca_requested, "alpaca_batches_success": alpaca_batches_success,
-                     "alpaca_snapshots_received": alpaca_received, "alpaca_errors": alpaca_errors[:10],
+                     "alpaca_snapshots_received": alpaca_received,
+                     "alpaca_errors": alpaca_errors[:10],
                      "provider_counts": provider_counts, "error_counts": error_counts, "error_http_status_counts": error_http_status_counts, "error_instrument_counts": error_instrument_counts,
                      "workers": MAX_WORKERS, "elapsed_seconds": round(time.monotonic() - started, 2)},
         "sina_batch_errors": sina_errors[:10], "alpaca_batch_errors": alpaca_errors[:10],
@@ -571,6 +580,7 @@ def main() -> int:
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"alpaca status={document['coverage']['alpaca_status']} feed={document['coverage']['alpaca_feed']} batches={alpaca_batches_success}/{alpaca_requested} snapshots={alpaca_received} errors={len(alpaca_errors)}")
     print(f"quotes universe={len(symbols)} core={core_successful}/{core_requested} ({document['coverage']['success_pct']}%) core_failed={core_failed} noncore_ok={noncore_successful} noncore_skipped={noncore_skipped_count} providers={provider_counts} timestamp_arbitrated={timestamp_arbitrated} errors={error_counts} http={error_http_status_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
     return 0 if symbols and ok else 1
 
