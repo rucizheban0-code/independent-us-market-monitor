@@ -124,6 +124,91 @@ def build_watch_candidates(market: dict, quotes: list[dict]) -> dict:
         ]
     }
 
+def build_trade_candidates(market: dict, history_report: dict | None = None) -> dict:
+    """Rank rule-based daily trend setups; never present them as validated probabilities."""
+    history_report = history_report or {}
+    historical = history_report.get("symbols", {}) if isinstance(history_report, dict) else {}
+    quotes = {}
+    asof = parse_dt(market.get("generated_at"))
+    for q in market.get("quotes", []):
+        if q.get("quote_eligible") is not True or q.get("status") != "OK":
+            continue
+        symbol = str(q.get("symbol") or "").upper()
+        stamp = parse_dt(q.get("provider_timestamp"))
+        price = q.get("price")
+        if not symbol or stamp is None or asof is None or not isinstance(price, (int, float)) or price <= 0:
+            continue
+        age = (asof - stamp).total_seconds()
+        if 0 <= age <= 300:
+            quotes[symbol] = {**q, "quote_age_seconds": round(age, 1)}
+    spy = (historical.get("SPY") or {}).get("technical") or {}
+    spy_r5 = spy.get("return_5d_pct")
+    ranked = []
+    for symbol, item in historical.items():
+        tech = item.get("technical") or {}
+        q = quotes.get(symbol)
+        if not q or not tech or tech.get("trend_up") is not True:
+            continue
+        price = q.get("price")
+        ema20, ema50, atr, high20 = (tech.get(k) for k in ("ema20", "ema50", "atr14", "high20"))
+        rsi, r5, r20, rvol = (tech.get(k) for k in ("rsi14", "return_5d_pct", "return_20d_pct", "relative_volume"))
+        if not all(isinstance(x, (int, float)) for x in (price, ema20, ema50, atr, high20, rsi, r5, r20)) or atr <= 0:
+            continue
+        if price < ema20 or price > ema20 * 1.08:
+            continue
+        score = 30
+        reasons = ["收盘趋势结构：价格高于EMA20，EMA20高于EMA50"]
+        if r5 > 0: score += 10; reasons.append("近5个交易日动量为正")
+        if r20 > 0: score += 10; reasons.append("近20个交易日动量为正")
+        if 50 <= rsi <= 68: score += 10; reasons.append("RSI处于偏强但未明显过热区间")
+        if isinstance(rvol, (int, float)) and rvol >= 1.2: score += 10; reasons.append("最近完整交易日相对成交量放大")
+        if price >= high20 * 0.985: score += 15; reasons.append("价格接近近20日高点")
+        if isinstance(spy_r5, (int, float)) and r5 > spy_r5: score += 5; reasons.append("近5日表现强于SPY")
+        if price <= ema20 + 0.5 * atr: score += 10; reasons.append("价格仍靠近20日均线，追高距离较小")
+        if q["quote_age_seconds"] <= 60: score += 10; reasons.append("最新报价不超过60秒")
+        if score < 55:
+            continue
+        breakout = price >= high20 * 0.985
+        entry_low = high20 if breakout else ema20
+        entry_high = entry_low + 0.25 * atr
+        stop = entry_low - 1.5 * atr
+        target = entry_low + 3.0 * atr
+        in_zone = entry_low <= price <= entry_high
+        kind = q.get("instrument_type")
+        leveraged = symbol in LEVERAGED_SYMBOLS
+        ranked.append({
+            "symbol": symbol, "name": q.get("name"), "price": price,
+            "change_pct": q.get("change_pct"), "volume": q.get("volume"),
+            "quote_age_seconds": q["quote_age_seconds"],
+            "asset_group": "LEVERAGED_ETF" if leveraged else ("ETF" if kind == "ETF" else "STOCK"),
+            "risk_label": "高风险：杠杆/反向ETF" if leveraged else ("ETF风险" if kind == "ETF" else "普通股风险"),
+            "score": min(100, score),
+            "setup_status": "买入观察区" if in_zone and score >= 75 else "等待价格确认",
+            "entry_zone": [round(entry_low, 4), round(entry_high, 4)],
+            "stop_reference": round(stop, 4), "target_reference": round(target, 4),
+            "risk_reward_reference": 2.0,
+            "trigger_type": "20日高点突破/回踩确认" if breakout else "EMA20附近回踩企稳",
+            "trend": "日线多头排列",
+            "rsi14": rsi, "relative_volume": rvol,
+            "reasons": reasons,
+            "buy_authorized": False
+        })
+    ranked.sort(key=lambda x: (x["score"], -x["quote_age_seconds"]), reverse=True)
+    candidates = ranked[:20]
+    return {
+        "gate": "RULE_BASED_UNVALIDATED",
+        "history_symbols": len(historical),
+        "candidate_count": len(candidates),
+        "entry_watch_count": sum(1 for x in candidates if x["setup_status"] == "买入观察区"),
+        "candidates": candidates,
+        "limitations": [
+            "这是日线趋势规则初筛，不是经过样本外验证的预测模型，不输出上涨概率。",
+            "买入区间、止损和目标位是ATR规则参考，必须等待盘中确认；buy_authorized始终为false。",
+            "历史覆盖取决于最近流动性筛选与Yahoo日线可用性，未覆盖标的不会被误判为看空。"
+        ]
+    }
+
+
 def analyze_document(market: dict) -> dict:
     raw_quotes = market.get("quotes", [])
     quotes, duplicate_quote_rows, duplicate_symbols = deduplicate_quotes(raw_quotes)
@@ -143,6 +228,13 @@ def analyze_document(market: dict) -> dict:
             core.append(q)
     special_count = sum(1 for q in quotes if q.get("quote_eligible") is False)
     watchlist = build_watch_candidates(market, quotes)
+    history_report = {}
+    try:
+        if (ROOT / "docs" / "data" / "history_analysis.json").exists():
+            history_report = json.loads((ROOT / "docs" / "data" / "history_analysis.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        history_report = {}
+    trade_decisions = build_trade_candidates(market, history_report)
     # Pass 1: analyze bounded chunks independently. Pass 2: aggregate chunk
     # statistics and reconcile them against the full-universe calculation.
     analysis_chunk_size = 500
@@ -245,6 +337,7 @@ def analyze_document(market: dict) -> dict:
                       "change_pct":q.get("change_pct"),"volume":q.get("volume")} for q in laggards],
         "benchmarks": benchmarks,
         "buy_watchlist": watchlist,
+        "trade_decisions": trade_decisions,
         "interpretation": (
             "广度偏强：上涨家数明显占优。" if coverage >= 95 and core and len(up) / len(core) >= 0.60 else
             "广度偏弱：下跌家数占优。" if coverage >= 95 and core and len(down) / len(core) >= 0.60 else
