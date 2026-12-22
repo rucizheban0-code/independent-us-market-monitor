@@ -11,6 +11,19 @@ class HistoricalAnalysisTests(unittest.TestCase):
         rows=[{"close":100+i,"adjclose":100+i,"volume":1000+i,"timestamp":i,"date":str(i)} for i in range(21)]
         self.assertIsNone(history.features(rows,19))
         self.assertIsNotNone(history.features(rows,20))
+    def test_technical_setup_emits_daily_trend_and_risk_fields(self):
+        rows=[]
+        for i in range(70):
+            close=100+i
+            rows.append({"close":close,"adjclose":close,"high":close+1,"low":close-1,"volume":100000+i*100})
+        result=history.technical_setup(rows)
+        self.assertTrue(result["trend_up"])
+        self.assertGreater(result["ema20"],result["ema50"])
+        self.assertGreater(result["atr14"],0)
+        self.assertIn("high20",result)
+        self.assertIn("relative_volume",result)
+
+
     def test_analog_never_uses_unobserved_forward_rows(self):
         rows=[]
         et=ZoneInfo("America/New_York")
