@@ -55,15 +55,15 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 <div class="live-status live-warn" id="liveStatus" role="status" aria-live="polite">正在读取行情快照并准备连接实时推送…</div>
 <section class="buy-section" id="buyCandidates" aria-labelledby="buyTitle">
  <div class="buy-head"><h2 class="buy-title" id="buyTitle">① 买入备选区</h2><span class="buy-tag" id="buyGate">观察筛选 · 非买入信号</span></div>
- <p class="buy-desc">这里专门放经过多维筛选的候选股票。行情排名、涨幅榜和历史相似度不会自动变成买入信号；只有数据新鲜、风险检查通过且样本外验证达标，才会进入可考虑买入列表。</p>
+ <p class="buy-desc">这里优先展示日线趋势结构、动量、RSI、相对成交量和价格位置共同筛出的交易候选，并给出ATR参考买入区、止损与目标位。规则策略尚未完成样本外验证，因此候选不等于已验证买入信号。</p>
  <div class="buy-states">
   <button type="button" class="buy-state" data-buy-tab="ready" aria-pressed="false"><b>可考虑买入</b><span id="buyReadyCount">0只 · 暂无验证通过信号</span></button>
   <button type="button" class="buy-state" data-buy-tab="waiting" aria-pressed="true"><b>等待确认</b><span id="buyWaitCount">等待分析</span></button>
   <button type="button" class="buy-state" data-buy-tab="rejected" aria-pressed="false"><b>初筛未入选</b><span id="buyRejectCount">等待分析</span></button>
  </div>
  <div class="buy-empty" id="buyEmpty"><strong>目前没有可发布的已验证买入信号</strong><small>此列表只展示通过基础快照初筛、仍待多维验证的观察对象；当前没有任何已验证买入信号。</small></div>
- <div class="buy-table-wrap" hidden id="buyTableWrap"><div style="padding:9px 10px;font-weight:700">普通股备选</div><table><thead><tr><th>类别/代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>风险/状态</th></tr></thead><tbody id="buyRows"></tbody></table><div style="padding:9px 10px;font-weight:700;border-top:1px solid var(--line)">杠杆 / 反向 ETF 备选（独立风险区）</div><table><thead><tr><th>代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>方向/风险</th></tr></thead><tbody id="leveragedRows"></tbody></table></div>
- <div class="buy-foot">当前展示的是普通股单次快照初筛名单，不是买入推荐。后续还需接入日K趋势、相对成交量、波动率、财报/新闻、行业共振与独立样本外验证；未达标前不发布买入价、止损价或概率。</div>
+ <div class="buy-table-wrap" hidden id="buyTableWrap"><div style="padding:9px 10px;font-weight:700">股票 / 非杠杆ETF 趋势候选</div><table><thead><tr><th>类别/代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>风险/状态</th></tr></thead><tbody id="buyRows"></tbody></table><div style="padding:9px 10px;font-weight:700;border-top:1px solid var(--line)">杠杆 / 反向 ETF 趋势候选（独立风险区）</div><table><thead><tr><th>代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>方向/风险</th></tr></thead><tbody id="leveragedRows"></tbody></table></div>
+ <div class="buy-foot">候选来自已完成日K线的EMA20/EMA50、RSI14、ATR14、5/20日动量、相对成交量和近20日高点结构，并结合最新报价重新计算。买入区、止损与目标为规则化ATR参考，不是经验证的盈利承诺；正式概率和自动执行仍关闭。</div>
 </section>
 <section class="grid">
 <div class="card"><div class="label">核心行情覆盖</div><div class="value" id="coverage">—</div></div>
@@ -264,20 +264,78 @@ fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "
 }).catch(e=>{document.getElementById("status").textContent="暂无数据文件，等待首次成功采集";});
 fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(a=>{
  const b=a.breadth||{}, q=a.quality||{}, tq=a.time_quality||{};
- const wl=a.buy_watchlist||{}, candidates=wl.candidates||[];
- document.getElementById("buyReadyCount").textContent=(wl.ready_count??0)+" 只 · 样本外门禁未通过";
- document.getElementById("buyWaitCount").textContent=(wl.wait_count??0)+" 只 · 仅基础快照初筛";
- document.getElementById("buyRejectCount").textContent=(wl.screened_out_count??0)+" 只 · 未满足初筛条件";
- const stocks=wl.stock_candidates||[], levered=wl.leveraged_candidates||[];
- document.getElementById("buyWaitCount").textContent=stocks.length+"只普通股 + "+levered.length+"只杠杆ETF · 仅初筛";
- document.getElementById("buyRejectCount").textContent=(wl.screened_out_count??0)+"只未入选";
- buyData={stocks,levered,rejectedCount:wl.screened_out_count??0};
+ const wl=a.buy_watchlist||{}, td=a.trade_decisions||{}, candidates=td.candidates||[];
+ document.getElementById("buyReadyCount").textContent=(td.entry_watch_count??0)+" 只 · 进入价格观察区（未验证）";
+ document.getElementById("buyWaitCount").textContent=(td.candidate_count??0)+" 只 · 日线趋势规则筛选";
+ document.getElementById("buyRejectCount").textContent=(td.history_symbols??0)+" 只 · 有日线历史样本";
+ const stocks=candidates.filter(x=>x.asset_group!=="LEVERAGED_ETF"), levered=candidates.filter(x=>x.asset_group==="LEVERAGED_ETF");
+ buyData={stocks,levered,rejectedCount:td.history_symbols??0};
  const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const row=x=>'<tr class="buy-accordion-row"><td colspan="6"><details class="buy-accordion"><summary><span><b>'+esc(x.symbol)+'</b><span class="buy-name">'+esc(zhNames[x.symbol]||"中文名称待补充")+'</span></span><span class="buy-price">'+fmt(x.price,2)+'</span><span class="'+(x.change_pct>=0?'up':'down')+'">'+(x.change_pct>0?'+':'')+fmt(x.change_pct,2)+'%</span><span class="buy-volume">'+fmt(x.volume,0)+'</span></summary><div class="buy-detail"><div class="buy-detail-item"><b>当前价格</b><span>'+fmt(x.price,4)+'</span></div><div class="buy-detail-item"><b>报价时差</b><span>'+fmt(x.quote_age_seconds,0)+' 秒</span></div><div class="buy-detail-item"><b>标的类型 / 方向</b><span>'+esc(x.exposure)+'</span></div><div class="buy-detail-item"><b>风险状态</b><span>'+esc(x.risk_label)+' · 等待确认</span></div><div class="buy-detail-item"><b>建议买入区间</b><span>暂不提供：尚无经过验证的价位模型</span></div><div class="buy-detail-item"><b>止损 / 止盈参考</b><span>暂不提供：尚无经过验证的价位模型</span></div><div class="buy-detail-item"><b>涨跌幅</b><span>'+(x.change_pct>0?'+':'')+fmt(x.change_pct,2)+'%</span></div><div class="buy-detail-item"><b>成交量</b><span>'+fmt(x.volume,0)+'</span></div></div></details></td></tr>';
- document.getElementById("buyRows").innerHTML=stocks.map(row).join("")||'<tr><td colspan="6">暂无符合条件的普通股</td></tr>';
- document.getElementById("leveragedRows").innerHTML=levered.map(row).join("")||'<tr><td colspan="6">暂无符合条件的杠杆ETF</td></tr>';
+ const row=x=>'<tr class="buy-accordion-row"><td colspan="6"><details class="buy-accordion"><summary><span><b>'+esc(x.symbol)+'</b><span class="buy-name">'+esc(zhNames[x.symbol]||x.name||"中文名称待补充")+'</span></span><span class="buy-price">'+fmt(x.price,2)+'</span><span class="'+(x.change_pct>=0?'up':'down')+'">'+(x.change_pct>0?'+':'')+fmt(x.change_pct,2)+'%</span><span class="buy-volume">'+fmt(x.score,0)+'分</span></summary><div class="buy-detail"><div class="buy-detail-item"><b>趋势结构</b><span>'+esc(x.trend)+' · RSI14 '+fmt(x.rsi14,1)+'</span></div><div class="buy-detail-item"><b>综合规则评分</b><span>'+fmt(x.score,0)+'/100 · '+esc(x.setup_status)+'</span></div><div class="buy-detail-item"><b>建议观察买入区间</b><span>
+ document.getElementById("breadthUp").textContent=b.up_pct==null?"—":b.up_pct+"%";
+ document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
+ document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
+ document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
+ document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 缺失时间戳 "+(tq.missing_timestamp_count??"—")+" · 趋势候选另见上方买入备选区";
+}).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
+
+fetch("./data/history_analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(h=>{
+ const c=h.collection||{}, syms=h.symbols||{};
+ document.getElementById("historySummary").textContent="历史覆盖 "+(h.symbol_count??0)+" 只核心标的 · 本轮成功 "+(c.successful??0)+"/"+(c.requested??0)+" · 累计K线 "+Object.values(syms).reduce((n,x)=>n+(x.history_rows||0),0)+" 条 · 数据时间 "+(h.generated_at||"—")+"。历史样本仅作参照，不是预测概率。";
+ const priority=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU"];
+ document.getElementById("historyRows").innerHTML=priority.filter(s=>syms[s]).map(s=>{const x=syms[s],o=x.forward_outcomes||{};return "<tr><td><b>"+s+"</b></td><td>"+(x.history_rows||0)+"</td><td>"+(x.analog_count||0)+"</td><td>"+(o["1"]?.median_return_pct==null?"—":o["1"].median_return_pct+"%")+"</td><td>"+(o["5"]?.median_return_pct==null?"—":o["5"].median_return_pct+"%")+"</td><td>"+(o["20"]?.median_return_pct==null?"—":o["20"].median_return_pct+"%")+"</td></tr>"}).join("")||"<tr><td colspan=6>历史样本积累中</td></tr>";
+}).catch(e=>{document.getElementById("historySummary").textContent="历史数据尚未生成，等待首次历史采集完成。";});
+</script></body></html>
++fmt(x.entry_zone?.[0],2)+' – 
+ document.getElementById("breadthUp").textContent=b.up_pct==null?"—":b.up_pct+"%";
+ document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
+ document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
+ document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
+ document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 缺失时间戳 "+(tq.missing_timestamp_count??"—")+" · 单次快照，不是预测信号";
+}).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
+
+fetch("./data/history_analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(h=>{
+ const c=h.collection||{}, syms=h.symbols||{};
+ document.getElementById("historySummary").textContent="历史覆盖 "+(h.symbol_count??0)+" 只核心标的 · 本轮成功 "+(c.successful??0)+"/"+(c.requested??0)+" · 累计K线 "+Object.values(syms).reduce((n,x)=>n+(x.history_rows||0),0)+" 条 · 数据时间 "+(h.generated_at||"—")+"。历史样本仅作参照，不是预测概率。";
+ const priority=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU"];
+ document.getElementById("historyRows").innerHTML=priority.filter(s=>syms[s]).map(s=>{const x=syms[s],o=x.forward_outcomes||{};return "<tr><td><b>"+s+"</b></td><td>"+(x.history_rows||0)+"</td><td>"+(x.analog_count||0)+"</td><td>"+(o["1"]?.median_return_pct==null?"—":o["1"].median_return_pct+"%")+"</td><td>"+(o["5"]?.median_return_pct==null?"—":o["5"].median_return_pct+"%")+"</td><td>"+(o["20"]?.median_return_pct==null?"—":o["20"].median_return_pct+"%")+"</td></tr>"}).join("")||"<tr><td colspan=6>历史样本积累中</td></tr>";
+}).catch(e=>{document.getElementById("historySummary").textContent="历史数据尚未生成，等待首次历史采集完成。";});
+</script></body></html>
++fmt(x.entry_zone?.[1],2)+'</span></div><div class="buy-detail-item"><b>止损参考</b><span>
+ document.getElementById("breadthUp").textContent=b.up_pct==null?"—":b.up_pct+"%";
+ document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
+ document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
+ document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
+ document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 缺失时间戳 "+(tq.missing_timestamp_count??"—")+" · 单次快照，不是预测信号";
+}).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
+
+fetch("./data/history_analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(h=>{
+ const c=h.collection||{}, syms=h.symbols||{};
+ document.getElementById("historySummary").textContent="历史覆盖 "+(h.symbol_count??0)+" 只核心标的 · 本轮成功 "+(c.successful??0)+"/"+(c.requested??0)+" · 累计K线 "+Object.values(syms).reduce((n,x)=>n+(x.history_rows||0),0)+" 条 · 数据时间 "+(h.generated_at||"—")+"。历史样本仅作参照，不是预测概率。";
+ const priority=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU"];
+ document.getElementById("historyRows").innerHTML=priority.filter(s=>syms[s]).map(s=>{const x=syms[s],o=x.forward_outcomes||{};return "<tr><td><b>"+s+"</b></td><td>"+(x.history_rows||0)+"</td><td>"+(x.analog_count||0)+"</td><td>"+(o["1"]?.median_return_pct==null?"—":o["1"].median_return_pct+"%")+"</td><td>"+(o["5"]?.median_return_pct==null?"—":o["5"].median_return_pct+"%")+"</td><td>"+(o["20"]?.median_return_pct==null?"—":o["20"].median_return_pct+"%")+"</td></tr>"}).join("")||"<tr><td colspan=6>历史样本积累中</td></tr>";
+}).catch(e=>{document.getElementById("historySummary").textContent="历史数据尚未生成，等待首次历史采集完成。";});
+</script></body></html>
++fmt(x.stop_reference,2)+'</span></div><div class="buy-detail-item"><b>目标参考</b><span>
+ document.getElementById("breadthUp").textContent=b.up_pct==null?"—":b.up_pct+"%";
+ document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
+ document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
+ document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
+ document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 缺失时间戳 "+(tq.missing_timestamp_count??"—")+" · 单次快照，不是预测信号";
+}).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
+
+fetch("./data/history_analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(h=>{
+ const c=h.collection||{}, syms=h.symbols||{};
+ document.getElementById("historySummary").textContent="历史覆盖 "+(h.symbol_count??0)+" 只核心标的 · 本轮成功 "+(c.successful??0)+"/"+(c.requested??0)+" · 累计K线 "+Object.values(syms).reduce((n,x)=>n+(x.history_rows||0),0)+" 条 · 数据时间 "+(h.generated_at||"—")+"。历史样本仅作参照，不是预测概率。";
+ const priority=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU"];
+ document.getElementById("historyRows").innerHTML=priority.filter(s=>syms[s]).map(s=>{const x=syms[s],o=x.forward_outcomes||{};return "<tr><td><b>"+s+"</b></td><td>"+(x.history_rows||0)+"</td><td>"+(x.analog_count||0)+"</td><td>"+(o["1"]?.median_return_pct==null?"—":o["1"].median_return_pct+"%")+"</td><td>"+(o["5"]?.median_return_pct==null?"—":o["5"].median_return_pct+"%")+"</td><td>"+(o["20"]?.median_return_pct==null?"—":o["20"].median_return_pct+"%")+"</td></tr>"}).join("")||"<tr><td colspan=6>历史样本积累中</td></tr>";
+}).catch(e=>{document.getElementById("historySummary").textContent="历史数据尚未生成，等待首次历史采集完成。";});
+</script></body></html>
++fmt(x.target_reference,2)+' · 参考盈亏比 '+fmt(x.risk_reward_reference,1)+':1</span></div><div class="buy-detail-item"><b>触发条件</b><span>'+esc(x.trigger_type)+'；当前报价时差 '+fmt(x.quote_age_seconds,0)+'秒</span></div><div class="buy-detail-item"><b>相对成交量 / 风险</b><span>'+fmt(x.relative_volume,2)+' · '+esc(x.risk_label)+'</span></div><div class="buy-detail-item"><b>入选依据</b><span>'+esc((x.reasons||[]).join("；"))+'</span></div><div class="buy-detail-item"><b>执行状态</b><span>仅研究观察，未授权买入</span></div></div></details></td></tr>';
+ document.getElementById("buyRows").innerHTML=stocks.map(row).join("")||'<tr><td colspan="6">暂无满足日线趋势条件的普通股 / ETF</td></tr>';
+ document.getElementById("leveragedRows").innerHTML=levered.map(row).join("")||'<tr><td colspan="6">暂无满足趋势条件的杠杆ETF</td></tr>';
  renderBuyTab();
- document.getElementById("buyGate").textContent="观察筛选 · 非买入信号";
+ document.getElementById("buyGate").textContent="日线趋势研判 · 规则策略待验证";
 
  document.getElementById("breadthUp").textContent=b.up_pct==null?"—":b.up_pct+"%";
  document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
