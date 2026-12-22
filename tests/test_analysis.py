@@ -44,6 +44,27 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(result["ready_count"], 0)
         self.assertEqual(result["leveraged_candidates"][0]["risk_label"], "高风险：杠杆/反向ETF")
 
+    def test_trade_candidate_requires_trend_and_outputs_risk_plan_without_authorizing_buy(self):
+        market={"generated_at":"2026-12-22T15:00:00Z","quotes":[
+            {"symbol":"GOOD","name":"Good Inc","instrument_type":"EQUITY","quote_eligible":True,"status":"OK",
+             "price":109.2,"change_pct":2.0,"volume":900000,"provider_timestamp":"2026-12-22T14:59:30Z"}
+        ]}
+        history={"symbols":{
+            "SPY":{"technical":{"return_5d_pct":2.0}},
+            "GOOD":{"technical":{"trend_up":True,"ema20":106.0,"ema50":102.0,"atr14":2.0,
+                "high20":109.0,"rsi14":60.0,"return_5d_pct":5.0,"return_20d_pct":10.0,"relative_volume":1.5}}
+        }}
+        result=analysis.build_trade_candidates(market,history)
+        self.assertEqual(result["gate"],"RULE_BASED_UNVALIDATED")
+        self.assertEqual(len(result["candidates"]),1)
+        candidate=result["candidates"][0]
+        self.assertEqual(candidate["setup_status"],"买入观察区")
+        self.assertEqual(candidate["entry_zone"],[109.0,109.5])
+        self.assertEqual(candidate["stop_reference"],106.0)
+        self.assertEqual(candidate["target_reference"],115.0)
+        self.assertFalse(candidate["buy_authorized"])
+
+
     def test_breadth_uses_only_quote_eligible_successes(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
