@@ -57,9 +57,9 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
  <div class="buy-head"><h2 class="buy-title" id="buyTitle">① 买入备选区</h2><span class="buy-tag" id="buyGate">观察筛选 · 非买入信号</span></div>
  <p class="buy-desc">这里优先展示日线趋势结构、动量、RSI、相对成交量和价格位置共同筛出的交易候选，并给出ATR参考买入区、止损与目标位。规则策略尚未完成样本外验证，因此候选不等于已验证买入信号。</p>
  <div class="buy-states">
-  <button type="button" class="buy-state" data-buy-tab="ready" aria-pressed="false"><b>可考虑买入</b><span id="buyReadyCount">0只 · 暂无验证通过信号</span></button>
+  <button type="button" class="buy-state" data-buy-tab="ready" aria-pressed="false"><b>进入观察区</b><span id="buyReadyCount">0只 · 暂无验证通过信号</span></button>
   <button type="button" class="buy-state" data-buy-tab="waiting" aria-pressed="true"><b>等待确认</b><span id="buyWaitCount">等待分析</span></button>
-  <button type="button" class="buy-state" data-buy-tab="rejected" aria-pressed="false"><b>初筛未入选</b><span id="buyRejectCount">等待分析</span></button>
+  <button type="button" class="buy-state" data-buy-tab="rejected" aria-pressed="false"><b>日线覆盖标的</b><span id="buyRejectCount">等待分析</span></button>
  </div>
  <div class="buy-empty" id="buyEmpty"><strong>目前没有可发布的已验证买入信号</strong><small>此列表只展示通过基础快照初筛、仍待多维验证的观察对象；当前没有任何已验证买入信号。</small></div>
  <div class="buy-table-wrap" hidden id="buyTableWrap"><div style="padding:9px 10px;font-weight:700">股票 / 非杠杆ETF 趋势候选</div><table><thead><tr><th>类别/代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>风险/状态</th></tr></thead><tbody id="buyRows"></tbody></table><div style="padding:9px 10px;font-weight:700;border-top:1px solid var(--line)">杠杆 / 反向 ETF 趋势候选（独立风险区）</div><table><thead><tr><th>代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>方向/风险</th></tr></thead><tbody id="leveragedRows"></tbody></table></div>
@@ -222,13 +222,13 @@ function renderBuyTab(){
  if(activeBuyTab==="waiting"){
    const n=buyData.stocks.length+buyData.levered.length;
    table.hidden=n===0; empty.hidden=n>0;
-   empty.innerHTML="<strong>暂无等待确认的候选</strong><small>当前快照没有符合初筛条件的股票或杠杆ETF。</small>";
+   empty.innerHTML="<strong>暂无等待确认的候选</strong><small>当前没有同时满足日线多头结构和最新报价条件的候选标的。</small>";
  }else if(activeBuyTab==="ready"){
    table.hidden=true; empty.hidden=false;
-   empty.innerHTML="<strong>目前没有可考虑买入的已验证信号</strong><small>模型尚未通过独立样本外验证，因此不会把观察候选升级为买入信号。</small>";
+   empty.innerHTML="<strong>目前没有可考虑买入的已验证信号</strong><small>规则策略尚未通过独立样本外验证；进入观察区不等于已确认买入。</small>";
  }else{
    table.hidden=true; empty.hidden=false;
-   empty.innerHTML="<strong>初筛未入选："+fmt(buyData.rejectedCount,0)+"只</strong><small>当前只保存未入选数量，尚未生成逐只落选明细。</small>";
+   empty.innerHTML="<strong>初筛未入选："+fmt(buyData.rejectedCount,0)+"只</strong><small>这是具备可用日线历史的标的数量，不代表全部市场都完成了历史覆盖。</small>";
  }
 }
 document.querySelectorAll("[data-buy-tab]").forEach(b=>b.addEventListener("click",()=>{activeBuyTab=b.dataset.buyTab;renderBuyTab()}));
