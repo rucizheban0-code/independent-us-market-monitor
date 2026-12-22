@@ -7,6 +7,7 @@ module stores split/dividend-adjusted close alongside raw OHLCV and timestamps.
 from __future__ import annotations
 import base64, gzip, json, math, os, statistics, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -274,16 +275,23 @@ def main():
     store=load_store()
     symbols=load_symbols()
     ok=[]; errors={}; changed_symbols=0
-    for symbol in symbols:
-        try:
-            previous_rows=store["symbols"].get(symbol,[])
-            rows=fetch_daily(symbol,previous_rows)
-            if rows != previous_rows:
-                changed_symbols += 1
-            store["symbols"][symbol]=rows
-            ok.append({"symbol":symbol,"rows":len(rows),"new_rows":max(0,len(rows)-len(previous_rows))})
-        except Exception as exc:
-            errors[symbol]=f"{type(exc).__name__}: {str(exc)[:160]}"
+    def fetch_one(symbol):
+        previous_rows=store["symbols"].get(symbol,[])
+        rows=fetch_daily(symbol,previous_rows)
+        return symbol, previous_rows, rows
+    # Bound concurrency to keep Yahoo public endpoints stable while expanding coverage.
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures={pool.submit(fetch_one,symbol):symbol for symbol in symbols}
+        for future in as_completed(futures):
+            symbol=futures[future]
+            try:
+                _, previous_rows, rows=future.result()
+                if rows != previous_rows:
+                    changed_symbols += 1
+                store["symbols"][symbol]=rows
+                ok.append({"symbol":symbol,"rows":len(rows),"new_rows":max(0,len(rows)-len(previous_rows))})
+            except Exception as exc:
+                errors[symbol]=f"{type(exc).__name__}: {str(exc)[:160]}"
     # Avoid a repository commit every 30 minutes when daily OHLCV has not changed.
     if changed_symbols:
         store["updated_at"]=utc_now()
