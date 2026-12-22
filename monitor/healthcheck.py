@@ -53,6 +53,12 @@ def main():
     analysis = docs.get("analysis.json")
     universe = docs.get("universe.json")
     if isinstance(market, dict):
+        coverage = market.get("coverage") or {}
+        alpaca_status = coverage.get("alpaca_status")
+        if alpaca_status:
+            print(f"INFO Alpaca status={alpaca_status} feed={coverage.get('alpaca_feed')} batches={coverage.get('alpaca_batches_success')}/{coverage.get('alpaca_batches_requested')} snapshots={coverage.get('alpaca_snapshots_received')}")
+            if alpaca_status in {"ERROR", "PARTIAL", "DISABLED_MISSING_CREDENTIALS"}:
+                warnings.append(f"Alpaca market-data source status is {alpaca_status}")
         quotes = market.get("quotes")
         if not isinstance(quotes, list) or not quotes:
             errors.append("market.json: quotes missing or empty")
