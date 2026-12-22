@@ -50,8 +50,29 @@ def completed_session_rows(rows, now=None):
 def load_symbols():
     cfg=json.loads(CONFIG.read_text(encoding="utf-8"))
     priority=[str(x).upper() for x in cfg.get("priority_symbols", [])]
-    # Historical depth starts with the curated core; full-market breadth is expanded later.
-    return list(dict.fromkeys(priority))
+    selected=[]
+    try:
+        market=json.loads((ROOT / "docs" / "data" / "market.json").read_text(encoding="utf-8"))
+        asof=datetime.fromisoformat(str(market.get("generated_at","")).replace("Z","+00:00"))
+        liquid=[]; movers=[]
+        for q in market.get("quotes",[]):
+            if q.get("quote_eligible") is not True or q.get("status")!="OK": continue
+            symbol=str(q.get("symbol") or "").upper()
+            price=q.get("price"); volume=q.get("volume"); change=q.get("change_pct")
+            if not symbol or not isinstance(price,(int,float)) or price<5 or not isinstance(volume,(int,float)) or volume<250000: continue
+            try:
+                event=datetime.fromisoformat(str(q.get("provider_timestamp")).replace("Z","+00:00"))
+                age=(asof-event).total_seconds()
+            except Exception: continue
+            if age<0 or age>900: continue
+            row=(symbol,price*volume,abs(change) if isinstance(change,(int,float)) else 0)
+            liquid.append(row); movers.append(row)
+        liquid.sort(key=lambda x:x[1],reverse=True)
+        movers.sort(key=lambda x:x[2],reverse=True)
+        selected=[x[0] for x in liquid[:100]]+[x[0] for x in movers[:40]]
+    except Exception:
+        selected=[]
+    return list(dict.fromkeys(priority+selected))
 
 def load_store():
     if not STORE.exists():
@@ -124,6 +145,47 @@ def features(rows,i):
     dd=(c/peak-1)*100 if peak else None
     return [r5,r20,vol20,rvol,dd]
 
+def technical_setup(rows):
+    """Daily trend, momentum and volatility context from finalized OHLCV bars."""
+    if len(rows)<60: return None
+    closes=[(r.get("adjclose") or r.get("close")) for r in rows]
+    highs=[r.get("high") for r in rows]; lows=[r.get("low") for r in rows]
+    volumes=[r.get("volume") for r in rows]
+    if any(not isinstance(x,(int,float)) or x<=0 for x in closes[-60:]): return None
+    def ema(values,period):
+        alpha=2/(period+1); value=values[0]
+        for item in values[1:]: value=alpha*item+(1-alpha)*value
+        return value
+    ema20=ema(closes[-60:],20); ema50=ema(closes[-60:],50)
+    changes=[closes[i]-closes[i-1] for i in range(len(closes)-14,len(closes))]
+    avg_gain=statistics.mean(max(x,0) for x in changes)
+    avg_loss=statistics.mean(max(-x,0) for x in changes)
+    rsi=100 if avg_loss==0 else 100-(100/(1+avg_gain/avg_loss))
+    true_ranges=[]
+    for i in range(max(1,len(rows)-14),len(rows)):
+        hi=highs[i]; lo=lows[i]; prev=closes[i-1]
+        if all(isinstance(x,(int,float)) for x in (hi,lo,prev)):
+            true_ranges.append(max(hi-lo,abs(hi-prev),abs(lo-prev)))
+    atr=statistics.mean(true_ranges) if true_ranges else None
+    prior_highs=[x for x in highs[-21:-1] if isinstance(x,(int,float))]
+    high20=max(prior_highs) if prior_highs else None
+    prior_vol=[x for x in volumes[-21:-1] if isinstance(x,(int,float)) and x>0]
+    avg_vol=statistics.mean(prior_vol) if prior_vol else None
+    latest_vol=volumes[-1]
+    rvol=latest_vol/avg_vol if avg_vol and isinstance(latest_vol,(int,float)) else None
+    close=closes[-1]
+    return {
+        "close":round(close,4),"ema20":round(ema20,4),"ema50":round(ema50,4),
+        "rsi14":round(rsi,2),"atr14":round(atr,4) if atr is not None else None,
+        "high20":round(high20,4) if high20 is not None else None,
+        "avg_volume20":round(avg_vol,0) if avg_vol is not None else None,
+        "relative_volume":round(rvol,3) if rvol is not None else None,
+        "return_5d_pct":round((close/closes[-6]-1)*100,3),
+        "return_20d_pct":round((close/closes[-21]-1)*100,3),
+        "trend_up":bool(close>ema20>ema50)
+    }
+
+
 def analog_report(store, now=None):
     per_symbol={}
     for symbol,raw_rows in store["symbols"].items():
@@ -167,7 +229,8 @@ def analog_report(store, now=None):
                 "annualized_volatility_20d_pct":round(current[2],3),"volume_ratio_20d":round(current[3],3) if current[3] is not None else None,
                 "drawdown_from_20d_high_pct":round(current[4],3)},
             "analog_count":len(selected),"analogs": [{"date":x[1],"distance":round(x[0],3),"forward_returns_pct":x[2]} for x in selected[:10]],
-            "forward_outcomes":horizons
+            "forward_outcomes":horizons,
+            "technical":technical_setup(rows)
         }
     return {
         "schema_version":1,"generated_at":utc_now(),"analysis_type":"historical_analog_research",
