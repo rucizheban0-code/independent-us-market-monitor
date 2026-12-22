@@ -581,6 +581,9 @@ def main() -> int:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"alpaca status={document['coverage']['alpaca_status']} feed={document['coverage']['alpaca_feed']} batches={alpaca_batches_success}/{alpaca_requested} snapshots={alpaca_received} errors={len(alpaca_errors)}")
+    for item in alpaca_errors[:10]:
+        # Include failed batch/provider response in runner logs; never print credentials.
+        print(f"alpaca_batch_error batch={item.get('batch')} requested={item.get('requested')} detail={item.get('error')}")
     print(f"quotes universe={len(symbols)} core={core_successful}/{core_requested} ({document['coverage']['success_pct']}%) core_failed={core_failed} noncore_ok={noncore_successful} noncore_skipped={noncore_skipped_count} providers={provider_counts} timestamp_arbitrated={timestamp_arbitrated} errors={error_counts} http={error_http_status_counts} workers={MAX_WORKERS} elapsed={document['coverage']['elapsed_seconds']}s")
     return 0 if symbols and ok else 1
 
