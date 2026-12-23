@@ -59,6 +59,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python monitor/history.py
+      - name: Collect public news and macro event context (six-hour cadence)
+        if: github.event_name != 'schedule' || github.event.schedule == '0 */6 * * 1-5'
+        continue-on-error: true # Public news index is best-effort and must not block quote publication.
+        working-directory: source
+        run: python monitor/events.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
