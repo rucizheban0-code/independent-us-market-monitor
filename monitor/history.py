@@ -194,7 +194,7 @@ def backtest_trend_strategy(rows, max_hold=10):
     for i in range(60, len(rows) - 2):
         window = rows[:i + 1]
         tech = technical_setup(window)
-        if not tech or not tech.get("trend_up") or not (50 <= tech["rsi14"] <= 68):
+        if not tech or not (tech.get("ema20", 0) > tech.get("ema50", 0)) or not (45 <= tech["rsi14"] <= 75):
             continue
         if not isinstance(tech.get("atr14"), (int, float)) or tech["atr14"] <= 0:
             continue
