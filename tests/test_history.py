@@ -24,6 +24,18 @@ class HistoricalAnalysisTests(unittest.TestCase):
         self.assertIn("relative_volume",result)
 
 
+    def test_backtest_reports_chronological_train_and_test_separately(self):
+        rows=[]
+        for i in range(180):
+            close=100+i*0.25
+            rows.append({"date":f"2026-{(i//28)+1:02d}-{(i%28)+1:02d}","timestamp":i+1,
+                "open":close,"high":close+1.0,"low":close-0.5,"close":close,"adjclose":close,"volume":100000})
+        result=history.backtest_trend_strategy(rows)
+        self.assertEqual(result["status"],"RESEARCH_ONLY")
+        self.assertGreater(result["train_chronological"]["trade_count"],0)
+        self.assertIn("test_chronological",result)
+        self.assertIn("limitations",result)
+
     def test_analog_never_uses_unobserved_forward_rows(self):
         rows=[]
         et=ZoneInfo("America/New_York")
