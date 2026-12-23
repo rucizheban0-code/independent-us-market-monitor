@@ -64,6 +64,11 @@ jobs:
         continue-on-error: true # Public news index is best-effort and must not block quote publication.
         working-directory: source
         run: python monitor/events.py
+      - name: Rebuild analysis with latest event context
+        if: github.event_name != 'schedule' || github.event.schedule == '0 */6 * * 1-5'
+        continue-on-error: true
+        working-directory: source
+        run: python monitor/analyze.py
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
