@@ -195,6 +195,9 @@ def build_trade_candidates(market: dict, history_report: dict | None = None) -> 
         })
     ranked.sort(key=lambda x: (x["score"], -x["quote_age_seconds"]), reverse=True)
     candidates = ranked[:20]
+    for candidate in candidates:
+        technical = historical.get(candidate["symbol"], {}).get("technical") or {}
+        candidate["exit_plan"] = build_exit_plan(candidate, quotes.get(candidate["symbol"]) or {}, technical)
     return {
         "gate": "RULE_BASED_UNVALIDATED",
         "history_symbols": len(historical),
@@ -207,6 +210,39 @@ def build_trade_candidates(market: dict, history_report: dict | None = None) -> 
             "历史覆盖取决于最近流动性筛选与Yahoo日线可用性，未覆盖标的不会被误判为看空。"
         ]
     }
+
+
+def build_exit_plan(candidate: dict, quote: dict, technical: dict | None = None) -> dict:
+    """Produce a conservative, non-executable position-management reference."""
+    technical = technical or {}
+    price, stop, target = quote.get("price"), candidate.get("stop_reference"), candidate.get("target_reference")
+    entry = (candidate.get("entry_zone") or [None])[0]
+    if not all(isinstance(x, (int, float)) and x > 0 for x in (price, stop, target, entry)):
+        return {"status": "INSUFFICIENT_DATA", "action": "不生成退出参考", "execution_authorized": False}
+    status, action, reasons = "HOLD_REFERENCE", "持有条件未触发；继续观察", []
+    if price <= stop:
+        status, action = "STOP_REFERENCE_BREACHED", "触及/跌破初始止损参考；按预设纪律评估退出"
+        reasons.append("最新价不高于初始止损参考")
+    elif price >= target:
+        status, action = "TARGET_REFERENCE_REACHED", "达到目标价参考；评估分批止盈并上移保护止损"
+        reasons.append("最新价达到目标价参考")
+    elif technical.get("trend_up") is False:
+        status, action = "TREND_INVALIDATED", "日线多头结构失效；停止新增并评估减仓/退出"
+        reasons.append("价格与EMA20/EMA50多头结构失效")
+    elif isinstance(technical.get("rsi14"), (int, float)) and technical["rsi14"] < 40:
+        status, action = "MOMENTUM_WEAK", "动量明显转弱；评估减仓并等待结构修复"
+        reasons.append("RSI14低于40")
+    risk, reward = entry - stop, target - entry
+    atr = technical.get("atr14")
+    trailing = max(stop, price - 2 * atr) if isinstance(atr, (int, float)) and atr > 0 else None
+    return {"status": status, "action": action, "reasons": reasons,
+        "initial_stop_reference": round(stop, 4), "target_reference": round(target, 4),
+        "entry_reference": round(entry, 4),
+        "unrealized_move_from_entry_pct": round((price / entry - 1) * 100, 2),
+        "initial_risk_reward": round(reward / risk, 2) if risk > 0 else None,
+        "trailing_stop_reference": round(trailing, 4) if trailing is not None else None,
+        "execution_authorized": False,
+        "limitations": ["仅为规则化退出参考；未结合持仓成本、仓位、税费和盘中成交验证，不构成自动卖出指令。"]}
 
 
 def analyze_document(market: dict) -> dict:
