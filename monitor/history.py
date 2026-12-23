@@ -187,6 +187,65 @@ def technical_setup(rows):
     }
 
 
+def backtest_trend_strategy(rows, max_hold=10):
+    """Chronological, bar-based research backtest; never a probability forecast."""
+    rows = sorted(rows, key=lambda r: int(r.get("timestamp", 0)))
+    trades = []
+    for i in range(60, len(rows) - 2):
+        window = rows[:i + 1]
+        tech = technical_setup(window)
+        if not tech or not tech.get("trend_up") or not (50 <= tech["rsi14"] <= 68):
+            continue
+        if not isinstance(tech.get("atr14"), (int, float)) or tech["atr14"] <= 0:
+            continue
+        entry_row = rows[i + 1]
+        entry = entry_row.get("open") or entry_row.get("close")
+        if not isinstance(entry, (int, float)) or entry <= 0:
+            continue
+        stop, target = entry - 1.5 * tech["atr14"], entry + 3.0 * tech["atr14"]
+        exit_price, exit_date, reason = None, None, "TIME_EXIT"
+        end = min(len(rows), i + 1 + max_hold + 1)
+        for j in range(i + 1, end):
+            bar = rows[j]
+            low, high = bar.get("low"), bar.get("high")
+            if isinstance(low, (int, float)) and low <= stop:
+                exit_price, exit_date, reason = stop, bar.get("date"), "STOP"
+                break
+            if isinstance(high, (int, float)) and high >= target:
+                exit_price, exit_date, reason = target, bar.get("date"), "TARGET"
+                break
+            if j == end - 1:
+                exit_price = bar.get("close")
+                exit_date = bar.get("date")
+        if not isinstance(exit_price, (int, float)) or exit_price <= 0:
+            continue
+        trades.append({"signal_date": rows[i].get("date"), "entry_date": entry_row.get("date"),
+            "exit_date": exit_date, "entry": round(entry, 4), "exit": round(exit_price, 4),
+            "return_pct": round((exit_price / entry - 1) * 100, 3), "exit_reason": reason})
+    if not trades:
+        return {"status": "INSUFFICIENT_SAMPLE", "trade_count": 0, "limitations": ["没有足够的历史交易样本"]}
+    split = max(1, int(len(trades) * 0.7))
+    def summarize(items):
+        vals = [x["return_pct"] for x in items]
+        wins = [x for x in vals if x > 0]
+        losses = [x for x in vals if x <= 0]
+        gross_profit, gross_loss = sum(wins), abs(sum(losses))
+        equity = peak = max_drawdown = 0.0
+        for value in vals:
+            equity += value
+            peak = max(peak, equity)
+            max_drawdown = min(max_drawdown, equity - peak)
+        return {"trade_count": len(vals), "win_rate_pct": round(len(wins) / len(vals) * 100, 2),
+            "mean_return_pct": round(statistics.mean(vals), 3), "median_return_pct": round(statistics.median(vals), 3),
+            "profit_factor": round(gross_profit / gross_loss, 3) if gross_loss else None,
+            "max_drawdown_pct_points": round(max_drawdown, 3)}
+    return {"status": "RESEARCH_ONLY", "method": "EMA20_EMA50_RSI14_ATR_1.5R_STOP_3R_TARGET_10_SESSION_MAX",
+        "train_chronological": summarize(trades[:split]), "test_chronological": summarize(trades[split:]),
+        "trades": trades[-100:], "limitations": [
+            "按时间顺序70/30切分，测试段不是独立市场或跨标的验证。",
+            "使用日线OHLC近似成交；同一根K线同时触及止损和目标时按止损优先，仍无法模拟滑点、跳空、点差、费用和盘中路径。",
+            "样本存在幸存者偏差、历史覆盖偏差；结果不是未来胜率，不得作为已校准概率。"]}
+
 def analog_report(store, now=None):
     per_symbol={}
     for symbol,raw_rows in store["symbols"].items():
@@ -225,6 +284,7 @@ def analog_report(store, now=None):
                 "positive_pct":round(sum(v>0 for v in vals)/len(vals)*100,1) if vals else None
             }
         per_symbol[symbol]={
+            "backtest":backtest_trend_strategy(rows),
             "as_of_date":rows[-1]["date"],"history_rows":len(rows),
             "current_features":{"return_5d_pct":round(current[0],3),"return_20d_pct":round(current[1],3),
                 "annualized_volatility_20d_pct":round(current[2],3),"volume_ratio_20d":round(current[3],3) if current[3] is not None else None,
