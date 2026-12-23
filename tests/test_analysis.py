@@ -65,6 +65,13 @@ class AnalysisTests(unittest.TestCase):
         self.assertFalse(candidate["buy_authorized"])
 
 
+    def test_exit_plan_flags_stop_and_keeps_execution_disabled(self):
+        candidate={"entry_zone":[100.0,101.0],"stop_reference":95.0,"target_reference":115.0}
+        result=analysis.build_exit_plan(candidate,{"price":94.5},{"trend_up":True,"atr14":2.0})
+        self.assertEqual(result["status"],"STOP_REFERENCE_BREACHED")
+        self.assertFalse(result["execution_authorized"])
+        self.assertEqual(result["initial_risk_reward"],3.0)
+
     def test_breadth_uses_only_quote_eligible_successes(self):
         market = {"generated_at":"2026-12-18T05:00:00Z","quotes":[
             {"symbol":"A","status":"OK","quote_eligible":True,"change_pct":2.0,"price":10,"volume":200000,
