@@ -27,7 +27,7 @@ class HistoricalAnalysisTests(unittest.TestCase):
     def test_backtest_reports_chronological_train_and_test_separately(self):
         rows=[]
         for i in range(180):
-            close=100+i*0.25
+            close=100+i*0.15+((-1)**i)*0.5
             rows.append({"date":f"2026-{(i//28)+1:02d}-{(i%28)+1:02d}","timestamp":i+1,
                 "open":close,"high":close+1.0,"low":close-0.5,"close":close,"adjclose":close,"volume":100000})
         result=history.backtest_trend_strategy(rows)
