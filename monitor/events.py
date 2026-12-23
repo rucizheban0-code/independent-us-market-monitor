@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 ANALYSIS=ROOT/"docs"/"data"/"analysis.json"
+MARKET=ROOT/"docs"/"data"/"market.json"
 OUTPUT=ROOT/"docs"/"data"/"events.json"
 API="https://api.gdeltproject.org/api/v2/doc/doc"
 UA="Mozilla/5.0 independent-us-market-monitor/0.5"
@@ -35,7 +36,8 @@ def main():
     if not ANALYSIS.exists():
         raise FileNotFoundError("analysis.json not found; run market analysis first")
     analysis=json.loads(ANALYSIS.read_text(encoding="utf-8"))
-    quotes={q.get("symbol"):q for q in analysis.get("market_quotes",[]) if q.get("symbol")}
+    market=json.loads(MARKET.read_text(encoding="utf-8")) if MARKET.exists() else {"quotes": []}
+    quotes={q.get("symbol"):q for q in market.get("quotes",[]) if q.get("symbol")}
     candidates=analysis.get("trade_decisions",{}).get("candidates",[])
     symbols=[]
     for row in candidates:
