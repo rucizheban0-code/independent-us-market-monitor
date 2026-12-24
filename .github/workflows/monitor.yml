@@ -44,9 +44,6 @@ jobs:
         working-directory: source
         env:
           QUOTE_WORKERS: "24"
-          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
-          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
-          ALPACA_DATA_FEED: "iex"
         run: python monitor/collector.py
       - name: Analyze latest market snapshot
         working-directory: source
