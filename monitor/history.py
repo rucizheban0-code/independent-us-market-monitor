@@ -227,6 +227,10 @@ def backtest_trend_strategy(rows, max_hold=10):
     split = max(1, int(len(trades) * 0.7))
     def summarize(items):
         vals = [x["return_pct"] for x in items]
+        if not vals:
+            return {"status": "INSUFFICIENT_SAMPLE", "trade_count": 0,
+                "win_rate_pct": None, "mean_return_pct": None, "median_return_pct": None,
+                "profit_factor": None, "max_drawdown_pct_points": None}
         wins = [x for x in vals if x > 0]
         losses = [x for x in vals if x <= 0]
         gross_profit, gross_loss = sum(wins), abs(sum(losses))
