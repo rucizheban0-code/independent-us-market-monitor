@@ -13,7 +13,7 @@ from urllib.error import URLError
 
 BASE = "https://rucizheban0-code.github.io/independent-us-market-monitor/data/"
 REQUIRED_FILES = ("market.json", "analysis.json")
-OPTIONAL_FILES = ("universe.json", "history_analysis.json")
+OPTIONAL_FILES = ("universe.json", "history_analysis.json", "events.json")
 
 def fetch_json(name: str):
     request = urllib.request.Request(BASE + name, headers={"User-Agent": "market-monitor-health-audit/1.0", "Cache-Control": "no-cache"})
@@ -92,6 +92,23 @@ def main():
             if len(syms) != len(rows) or len(set(syms)) != len(syms):
                 errors.append("universe.json: malformed or duplicate symbols")
             print(f"INFO universe symbols={len(rows)}")
+    events = docs.get("events.json")
+    if isinstance(events, dict):
+        coverage = events.get("coverage") or {}
+        requested = coverage.get("requested_symbols", 0)
+        successful = coverage.get("successful_symbols", 0)
+        failed = coverage.get("failed_symbols", 0)
+        macro_count = len(events.get("macro_headlines") or [])
+        print(f"INFO events requested={requested} successful={successful} failed={failed} macro_headlines={macro_count}")
+        if requested and not successful:
+            warnings.append("news event feed has zero successful symbol lookups")
+        if failed:
+            warnings.append(f"news event feed has {failed} failed symbol lookups")
+        if requested and not macro_count:
+            warnings.append("news event feed has no macro headlines")
+        if events.get("errors"):
+            warnings.append("news event feed reports source errors")
+
     if isinstance(analysis, dict):
         quality = analysis.get("quality")
         if not isinstance(quality, dict):
