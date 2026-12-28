@@ -97,12 +97,20 @@ def _sina_timestamp(value):
         return None
 
 def is_us_extended_session(now: datetime | None = None) -> bool:
-    """Yahoo cross-checks are useful only during the US extended session (weekdays 04:00–20:00 ET)."""
+    """Return whether a Nasdaq 23/5 trading session is active (Eastern Time).
+
+    Nasdaq's Global Trading Session runs 21:00–04:00 ET Sunday night through
+    Friday morning, alongside the existing 04:00–20:00 ET weekday sessions.
+    The daily 20:00–21:00 ET maintenance pause is excluded.
+    """
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     local = now.astimezone(ZoneInfo("America/New_York"))
-    return local.weekday() < 5 and local.hour >= 4 and local.hour < 20
+    weekday, hour = local.weekday(), local.hour
+    daytime_session = weekday < 5 and 4 <= hour < 20
+    overnight_session = (weekday < 5 and 0 <= hour < 4) or (weekday < 4 and hour >= 21)
+    return daytime_session or overnight_session
 
 
 def select_stale_sample(symbols: list[str], now: datetime | None = None, limit: int = 60) -> list[str]:
