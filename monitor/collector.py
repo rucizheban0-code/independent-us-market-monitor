@@ -109,7 +109,7 @@ def is_us_extended_session(now: datetime | None = None) -> bool:
     local = now.astimezone(ZoneInfo("America/New_York"))
     weekday, hour = local.weekday(), local.hour
     daytime_session = weekday < 5 and 4 <= hour < 20
-    overnight_session = (weekday < 5 and 0 <= hour < 4) or (weekday < 4 and hour >= 21)
+    overnight_session = (weekday < 5 and 0 <= hour < 4) or ((weekday == 6 or weekday < 4) and hour >= 21)
     return daytime_session or overnight_session
 
 
