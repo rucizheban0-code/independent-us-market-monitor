@@ -66,6 +66,29 @@ jobs:
         continue-on-error: true
         working-directory: source
         run: python monitor/analyze.py
+      - name: Preserve six-hour datasets between maintenance deployments
+        if: github.event_name == 'schedule' && github.event.schedule != '0 */6 * * 1-5'
+        working-directory: source
+        shell: bash
+        run: |
+          mkdir -p docs/data
+          base="https://rucizheban0-code.github.io/independent-us-market-monitor/data"
+          for file in history_analysis.json events.json; do
+            target="docs/data/$file"
+            if [ ! -s "$target" ]; then
+              if curl --fail --silent --show-error --location --retry 2 --max-time 25 "$base/$file?preserve=$GITHUB_SHA" -o "$target"; then
+                if python -m json.tool "$target" >/dev/null 2>&1; then
+                  echo "PRESERVED published $file"
+                else
+                  echo "WARNING discarded invalid published $file"
+                  rm -f "$target"
+                fi
+              else
+                echo "INFO no previously published $file to preserve"
+                rm -f "$target"
+              fi
+            fi
+          done
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
