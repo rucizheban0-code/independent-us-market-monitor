@@ -56,11 +56,20 @@ class CollectorTests(unittest.TestCase):
             "2026-12-18T05:17:17Z"
         )
 
-    def test_yahoo_crosscheck_only_runs_during_us_extended_session(self):
+    def test_yahoo_crosscheck_recognizes_nasdaq_23_5_sessions(self):
         from datetime import datetime, timezone
+        # 2026-12-20 21:00 ET (Sunday overnight session).
+        self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 21, 2, 0, tzinfo=timezone.utc)))
+        # Monday 00:00 ET, still in the overnight session.
+        self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 21, 5, 0, tzinfo=timezone.utc)))
+        # Existing weekday pre-market and regular/post-market hours.
         self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc)))
-        self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 21, 2, 0, tzinfo=timezone.utc)))
+        self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 22, 0, 30, tzinfo=timezone.utc)))
+        # Daily 20:00-21:00 ET maintenance pause.
+        self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 22, 1, 30, tzinfo=timezone.utc)))
+        # Saturday daytime and Friday night are outside the 23/5 window.
         self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)))
+        self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 26, 2, 0, tzinfo=timezone.utc)))
 
     def test_stale_sample_is_bounded_rotating_and_only_at_half_hour_windows(self):
         from datetime import datetime, timezone
