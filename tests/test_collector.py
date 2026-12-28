@@ -67,6 +67,9 @@ class CollectorTests(unittest.TestCase):
         self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 22, 0, 30, tzinfo=timezone.utc)))
         # Daily 20:00-21:00 ET maintenance pause.
         self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 22, 1, 30, tzinfo=timezone.utc)))
+        # Thursday 21:00 ET opens the overnight session; Friday 21:00 ET does not.
+        self.assertTrue(collector.is_us_extended_session(datetime(2026, 12, 25, 2, 0, tzinfo=timezone.utc)))
+        self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 27, 2, 0, tzinfo=timezone.utc)))
         # Saturday daytime and Friday night are outside the 23/5 window.
         self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)))
         self.assertFalse(collector.is_us_extended_session(datetime(2026, 12, 26, 2, 0, tzinfo=timezone.utc)))
