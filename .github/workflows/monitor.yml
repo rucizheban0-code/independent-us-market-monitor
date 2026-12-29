@@ -67,7 +67,7 @@ jobs:
         run: |
           mkdir -p docs/data
           base="https://rucizheban0-code.github.io/independent-us-market-monitor/data"
-          for file in market.json analysis.json; do
+          for file in market.json analysis.json history_analysis.json; do
             curl --fail --silent --show-error --location --retry 2 --max-time 25 "$base/$file?news-refresh=$GITHUB_SHA" -o "docs/data/$file"
             python -m json.tool "docs/data/$file" >/dev/null
           done
