@@ -281,7 +281,8 @@ def analyze_document(market: dict) -> dict:
         headlines = event_symbols.get(candidate["symbol"], [])
         tags = sorted({tag for item in headlines for tag in item.get("tags", [])})
         candidate["event_context"] = {"headline_count": len(headlines), "risk_tags": tags,
-            "review_required": bool(tags), "source": "GDELT public headlines" if headlines else "NO_MATCHING_HEADLINES",
+            "sources": sorted({item.get("source") or item.get("domain") or "unknown" for item in headlines}),
+            "review_required": bool(tags), "source": "multi_source_public_news" if headlines else "NO_MATCHING_HEADLINES",
             "warning": "新闻标题需人工核验；无新闻不代表无风险。"}
 
     # Pass 1: analyze bounded chunks independently. Pass 2: aggregate chunk
