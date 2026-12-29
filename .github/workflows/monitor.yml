@@ -39,14 +39,17 @@ jobs:
         working-directory: source
         run: python -m unittest discover -s tests -v
       - name: Refresh US listed-equity universe (every market snapshot)
+        if: github.event_name != 'schedule' || github.event.schedule != '0,30 * * * 1-5'
         working-directory: source
         run: python monitor/universe.py
       - name: Collect public market snapshots
+        if: github.event_name != 'schedule' || github.event.schedule != '0,30 * * * 1-5'
         working-directory: source
         env:
           QUOTE_WORKERS: "24"
         run: python monitor/collector.py
       - name: Analyze latest market snapshot
+        if: github.event_name != 'schedule' || github.event.schedule != '0,30 * * * 1-5'
         working-directory: source
         run: python monitor/analyze.py
       - name: Collect and analyze historical daily bars (six-hour maintenance cadence)
@@ -57,7 +60,18 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python monitor/history.py
-      - name: Collect public news and macro event context (six-hour cadence)
+      - name: Restore latest published market inputs for news-only runs
+        if: github.event_name == 'schedule' && github.event.schedule == '0,30 * * * 1-5'
+        working-directory: source
+        shell: bash
+        run: |
+          mkdir -p docs/data
+          base="https://rucizheban0-code.github.io/independent-us-market-monitor/data"
+          for file in market.json analysis.json; do
+            curl --fail --silent --show-error --location --retry 2 --max-time 25 "$base/$file?news-refresh=$GITHUB_SHA" -o "docs/data/$file"
+            python -m json.tool "docs/data/$file" >/dev/null
+          done
+      - name: Collect public news and macro event context (six-hour and half-hour news cadence)
         if: github.event_name != 'schedule' || github.event.schedule == '0 */6 * * 1-5' || github.event.schedule == '0,30 * * * 1-5'
         continue-on-error: true # Public news index is best-effort and must not block quote publication.
         working-directory: source
@@ -71,10 +85,10 @@ jobs:
         working-directory: source
         shell: bash
         run: |
-          mkdir -p docs/data
+          mkdir -p source/docs/data
           base="https://rucizheban0-code.github.io/independent-us-market-monitor/data"
-          for file in history_analysis.json events.json; do
-            target="docs/data/$file"
+          for file in market.json analysis.json history_analysis.json events.json; do
+            target="source/docs/data/$file"
             if [ ! -s "$target" ]; then
               if curl --fail --silent --show-error --location --retry 2 --max-time 25 "$base/$file?preserve=$GITHUB_SHA" -o "$target"; then
                 if python -m json.tool "$target" >/dev/null 2>&1; then
