@@ -3,7 +3,8 @@ name: Independent Health Audit
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/5 * * * 1-5"
+    # Run two minutes after the market workflow so Pages has time to publish the new snapshot.
+    - cron: "2-59/5 * * * 1-5"
 
 permissions:
   contents: read
