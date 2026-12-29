@@ -62,6 +62,7 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
   <button type="button" class="buy-state" data-buy-tab="rejected" aria-pressed="false"><b>日线覆盖标的</b><span id="buyRejectCount">等待分析</span></button>
  </div>
  <div class="buy-empty" id="buyEmpty"><strong>目前没有可发布的已验证买入信号</strong><small>此列表只展示通过基础快照初筛、仍待多维验证的观察对象；当前没有任何已验证买入信号。</small></div>
+ <div class="buy-history-wrap" hidden id="buyHistoryWrap" style="margin-top:10px;overflow:auto;border:1px solid var(--line);border-radius:10px"><div style="padding:9px 10px;font-weight:700">已收录日线历史样本（最多显示200只）</div><table><thead><tr><th>代码 / 中文名称</th><th>K线条数</th><th>EMA20</th><th>EMA50</th><th>趋势状态</th></tr></thead><tbody id="buyHistoryRows"></tbody></table><div style="padding:8px 10px;color:var(--muted);font-size:11px">该列表表示存在可用历史样本，不代表入选买入候选或看多。</div></div>
  <div class="buy-table-wrap" hidden id="buyTableWrap"><div style="padding:9px 10px;font-weight:700">股票 / 非杠杆ETF 趋势候选</div><table><thead><tr><th>类别/代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>风险/状态</th></tr></thead><tbody id="buyRows"></tbody></table><div style="padding:9px 10px;font-weight:700;border-top:1px solid var(--line)">杠杆 / 反向 ETF 趋势候选（独立风险区）</div><table><thead><tr><th>代码</th><th>现价</th><th>涨跌幅</th><th>成交量</th><th>报价时差</th><th>方向/风险</th></tr></thead><tbody id="leveragedRows"></tbody></table></div>
  <div class="buy-foot">候选来自已完成日K线的EMA20/EMA50、RSI14、ATR14、5/20日动量、相对成交量和近20日高点结构，并结合最新报价重新计算。买入区、止损与目标为规则化ATR参考，不是经验证的盈利承诺；正式概率和自动执行仍关闭。</div>
 </section>
@@ -183,7 +184,7 @@ function connectLiveStream(){
 }
 setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN&&yahooLastMessageAt&&Date.now()-yahooLastMessageAt>45000)setLiveStatus("Yahoo 已连接，但超过45秒未收到新报价；可能休市或行情源无更新","live-warn");},15000);
 let activeBuyTab="waiting";
-let buyData={stocks:[],levered:[],rejectedCount:0};
+let buyData={stocks:[],levered:[],rejectedCount:0,historySymbols:[],renderRow:null};
 function safeGet(key,fallback){try{return sessionStorage.getItem(key)||fallback}catch(_){return fallback}}
 function safeSet(key,value){try{sessionStorage.setItem(key,value)}catch(_){}}
 const savedFilter=safeGet("monitor_filter","");
@@ -219,17 +220,22 @@ function exposureLabel(x){
 
 function renderBuyTab(){
  document.querySelectorAll("[data-buy-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.buyTab===activeBuyTab)));
- const empty=document.getElementById("buyEmpty"), table=document.getElementById("buyTableWrap");
- if(activeBuyTab==="waiting"){
-   const n=buyData.stocks.length+buyData.levered.length;
+ const empty=document.getElementById("buyEmpty"), table=document.getElementById("buyTableWrap"), history=document.getElementById("buyHistoryWrap");
+ table.hidden=true; history.hidden=true; empty.hidden=true;
+ if(activeBuyTab==="ready" || activeBuyTab==="waiting"){
+   const isReady=activeBuyTab==="ready";
+   const matches=x=>isReady ? x.setup_status==="买入观察区" : x.setup_status!=="买入观察区";
+   const stocks=buyData.stocks.filter(matches), levered=buyData.levered.filter(matches), n=stocks.length+levered.length;
+   document.getElementById("buyRows").innerHTML=stocks.map(buyData.renderRow||(()=> "")).join("")||'<tr><td colspan="6">暂无符合此分类的普通股 / ETF</td></tr>';
+   document.getElementById("leveragedRows").innerHTML=levered.map(buyData.renderRow||(()=> "")).join("")||'<tr><td colspan="6">暂无符合此分类的杠杆 / 反向ETF</td></tr>';
    table.hidden=n===0; empty.hidden=n>0;
-   empty.innerHTML="<strong>暂无等待确认的候选</strong><small>当前没有同时满足日线多头结构和最新报价条件的候选标的。</small>";
- }else if(activeBuyTab==="ready"){
-   table.hidden=true; empty.hidden=false;
-   empty.innerHTML="<strong>目前没有可考虑买入的已验证信号</strong><small>规则策略尚未通过独立样本外验证；进入观察区不等于已确认买入。</small>";
+   empty.innerHTML=isReady
+     ? "<strong>目前没有进入价格观察区的候选</strong><small>这里仅展示规则筛选进入观察区的标的，不代表已验证买入信号。</small>"
+     : "<strong>暂无等待确认的候选</strong><small>当前没有同时满足日线趋势结构和最新报价条件的候选标的。</small>";
  }else{
-   table.hidden=true; empty.hidden=false;
-   empty.innerHTML="<strong>初筛未入选："+fmt(buyData.rejectedCount,0)+"只</strong><small>这是具备可用日线历史的标的数量，不代表全部市场都完成了历史覆盖。</small>";
+   const rows=buyData.historySymbols||[];
+   document.getElementById("buyHistoryRows").innerHTML=rows.slice(0,200).map(x=>'<tr><td><b>'+escHtml(x.symbol)+'</b><div class="muted">'+escHtml(zhNames[x.symbol]||x.name||"中文名称待补充")+'</div></td><td>'+fmt(x.history_rows,0)+'</td><td>'+fmt(x.technical?.ema20,2)+'</td><td>'+fmt(x.technical?.ema50,2)+'</td><td>'+escHtml(x.technical?.trend||"历史样本已收录")+'</td></tr>').join("")||'<tr><td colspan="5">历史日线样本尚未加载</td></tr>';
+   history.hidden=false;
  }
 }
 document.querySelectorAll("[data-buy-tab]").forEach(b=>b.addEventListener("click",()=>{activeBuyTab=b.dataset.buyTab;renderBuyTab()}));
@@ -273,6 +279,7 @@ fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP
  buyData={stocks,levered,rejectedCount:td.history_symbols??0};
  const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const row=x=>`<tr class="buy-accordion-row"><td colspan="6"><details class="buy-accordion"><summary><span><b>${esc(x.symbol)}</b><span class="buy-name">${esc(zhNames[x.symbol]||x.name||"中文名称待补充")}</span></span><span class="buy-price">${fmt(x.price,2)}</span><span class="${x.change_pct>=0?'up':'down'}">${x.change_pct>0?'+':''}${fmt(x.change_pct,2)}%</span><span class="buy-volume">${fmt(x.score,0)}分</span></summary><div class="buy-detail"><div class="buy-detail-item"><b>趋势结构</b><span>${esc(x.trend)} · RSI14 ${fmt(x.rsi14,1)}</span></div><div class="buy-detail-item"><b>综合规则评分</b><span>${fmt(x.score,0)}/100 · ${esc(x.setup_status)}</span></div><div class="buy-detail-item"><b>建议观察买入区间</b><span>${fmt(x.entry_zone?.[0],2)} – ${fmt(x.entry_zone?.[1],2)}</span></div><div class="buy-detail-item"><b>止损参考</b><span>${fmt(x.stop_reference,2)}</span></div><div class="buy-detail-item"><b>目标参考</b><span>${fmt(x.target_reference,2)} · 参考盈亏比 ${fmt(x.risk_reward_reference,1)}:1</span></div><div class="buy-detail-item"><b>触发条件</b><span>${esc(x.trigger_type)}；当前报价时差 ${fmt(x.quote_age_seconds,0)}秒</span></div><div class="buy-detail-item"><b>相对成交量 / 风险</b><span>${fmt(x.relative_volume,2)} · ${esc(x.risk_label)}</span></div><div class="buy-detail-item"><b>入选依据</b><span>${esc((x.reasons||[]).join("；"))}</span></div><div class="buy-detail-item"><b>执行状态</b><span>仅研究观察，未授权买入</span></div><div class="buy-detail-item"><b>退出管理参考</b><span>${esc(x.exit_plan?.action||"等待退出参考")}; 移动保护位 ${fmt(x.exit_plan?.trailing_stop_reference,2)}</span></div><div class="buy-detail-item"><b>新闻 / 事件提示</b><span>${esc((x.event_context?.risk_tags||[]).join("、")||"暂无匹配标题；不代表无风险")}</span></div></div></details></td></tr>`;
+ buyData.renderRow=row;
  document.getElementById("buyRows").innerHTML=stocks.map(row).join("")||'<tr><td colspan="6">暂无满足日线趋势条件的普通股 / ETF</td></tr>';
  document.getElementById("leveragedRows").innerHTML=levered.map(row).join("")||'<tr><td colspan="6">暂无满足趋势条件的杠杆ETF</td></tr>';
  renderBuyTab();
@@ -287,6 +294,8 @@ fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP
 
 fetch("./data/history_analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(h=>{
  const c=h.collection||{}, syms=h.symbols||{};
+ buyData.historySymbols=Object.entries(syms).map(([symbol,x])=>({symbol,...x})).sort((a,b)=>(b.history_rows||0)-(a.history_rows||0));
+ if(activeBuyTab==="rejected")renderBuyTab();
  const bt=Object.values(syms).map(x=>x.backtest?.test_chronological).filter(x=>x&&x.trade_count); const btTrades=bt.reduce((n,x)=>n+x.trade_count,0); const btWin=btTrades?bt.reduce((n,x)=>n+x.win_rate_pct*x.trade_count,0)/btTrades:null;
  document.getElementById("historySummary").textContent="历史覆盖 "+(h.symbol_count??0)+" 只核心标的 · 本轮成功 "+(c.successful??0)+"/"+(c.requested??0)+" · 累计K线 "+Object.values(syms).reduce((n,x)=>n+(x.history_rows||0),0)+" 条 · 样本外段回测交易 "+btTrades+" 笔 · 加权历史胜率 "+(btWin==null?"样本不足":btWin.toFixed(1)+"%")+" · 数据时间 "+(h.generated_at||"—")+"。该历史回测仅作研究，不代表未来胜率。";
  const priority=["SPY","QQQ","DIA","IWM","AAPL","MSFT","NVDA","AMD","AAOI","AAOX","TQQQ","SQQQ","SOXL","SOXS","UPRO","SPXU"];
