@@ -157,8 +157,11 @@ def main():
         macro_docs.extend(google_macro_docs)
         source_status["Google News"]={"status":"OK","items":sum(len(v) for v in results.values())+len(google_macro_docs)}
     except Exception as exc:
-        macro_docs=[]; errors["Google News:MACRO"]=f"{type(exc).__name__}: {str(exc)[:140]}"
-        source_status["Google News"]={"status":"ERROR","items":0}
+        # Keep official Fed/BLS/BEA/SEC/EIA headlines already collected above.
+        # A failed Google macro query must not erase successful independent feeds.
+        errors["Google News:MACRO"]=f"{type(exc).__name__}: {str(exc)[:140]}"
+        source_status["Google News"]={"status":"PARTIAL" if any(results.values()) or macro_docs else "ERROR",
+            "items":sum(len(v) for v in results.values())+len(macro_docs)}
     # GDELT remains a secondary discovery source, with bounded concurrency and retries.
     def gdelt_one(symbol): return symbol,fetch_gdelt('"'+symbol+'"')
     with ThreadPoolExecutor(max_workers=2) as pool:
