@@ -99,3 +99,20 @@
 ## 5. 验收状态声明
 
 代码已提交到上游main分支；但本轮最后两次push触发的Actions运行尚未完成成功验收（前一次运行被后续push取消，最新push运行尚未返回）。因此，Muse调试时必须重新跑完整测试和Actions，不能把“已提交”表述成“线上数据源已全部正常”。
+
+## 2026-12-29 follow-up hardening (latest main)
+
+The following four changes were committed after the initial handoff and are included in the race-copy branch:
+
+1. `monitor/events.py`: a failed Google News macro request no longer clears official macro headlines already collected from Federal Reserve, BLS, BEA, SEC and EIA. Google News source status is marked PARTIAL when other news data remains.
+2. `.github/workflows/monitor.yml`: news-only half-hour runs now restore `history_analysis.json` together with `market.json` and `analysis.json` before rebuilding analysis. This prevents news refreshes from silently rebuilding candidate decisions without the previously published historical-analysis context.
+3. `monitor/collector.py`: removed the optional Alpaca snapshot integration and its environment-secret activation path. Quote collection now uses the public Sina primary source and bounded Yahoo fallback/cross-check only; no IEX request is made.
+4. `tests/test_collector.py`: removed the obsolete IEX integration test so the suite no longer asserts that IEX is an active provider.
+
+Commits:
+- `9aa34c89eda2b22e0bc958805c3191b9389f9301f9ec1039a13488787f3cd34a`
+- `244469724901106584414fc5a153053b7457d0f1a0d95bdf40babd6390f73d7d`
+- `8698d93099e5d55995d00e3bd4bb4341dd1c5888d8940ab89c4fcda698238513`
+- `0a08a61d5bb36f741d5ffbfcef0859ffd52a733d887e167f9bef17ebde39dd45`
+
+Validation status: GitHub Actions run #223 was created for the latest commit but was still pending when this note was written. Do not describe the new changes as runtime-validated until the workflow completes successfully and the published JSON/source-status fields are inspected.
