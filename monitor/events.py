@@ -16,9 +16,18 @@ GDELT="https://api.gdeltproject.org/api/v2/doc/doc"
 SEC_TICKERS="https://www.sec.gov/files/company_tickers.json"
 SEC_SUBMISSIONS="https://data.sec.gov/submissions/CIK{cik}.json"
 GOOGLE_RSS="https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
-RSS_FEEDS={
+PUBLISHER_FEEDS={
  "CNBC":"https://www.cnbc.com/id/100003114/device/rss/rss.html",
  "MarketWatch":"https://feeds.marketwatch.com/marketwatch/topstories/",
+}
+OFFICIAL_FEEDS={
+ "Federal Reserve":"https://www.federalreserve.gov/feeds/press_all.xml",
+ "BLS CPI":"https://www.bls.gov/feed/cpi.rss",
+ "BLS Employment":"https://www.bls.gov/feed/empsit.rss",
+ "BLS PPI":"https://www.bls.gov/feed/ppi.rss",
+ "BEA":"https://apps.bea.gov/rss/rss.xml",
+ "SEC Press Releases":"https://www.sec.gov/news/pressreleases.rss",
+ "EIA":"https://www.eia.gov/rss/todayinenergy.xml",
 }
 MACRO_QUERY='("Federal Reserve" OR inflation OR CPI OR PCE OR "Treasury yield" OR tariff OR payroll OR "jobs report")'
 EVENT_TERMS=("earnings","quarterly results","guidance","forecast","sec investigation","sec probe","offering","dilution","merger","acquisition","downgrade","upgrade","recall","lawsuit","layoffs","bankruptcy","dividend","contract win","data breach","8-k","10-q","10-k")
@@ -113,14 +122,23 @@ def main():
     if not symbols:
         symbols=[str(x.get("symbol","")).upper() for x in analysis.get("benchmarks",[]) if x.get("symbol")][:8]
     results={s:[] for s in symbols}; source_status={}; errors={}
-    # Independent broad-market publisher feeds.
-    for source,url in RSS_FEEDS.items():
+    # Publisher feeds: only explicit ticker mentions are associated with a symbol.
+    for source,url in PUBLISHER_FEEDS.items():
         try:
             docs=parse_rss(request_bytes(url,timeout=20),source)
             source_status[source]={"status":"OK","items":len(docs)}
             for symbol in symbols:
-                matches=[d for d in docs if re.search(r"(?<![A-Z0-9])"+re.escape(symbol)+r"(?![A-Z0-9])",d["title"],re.I)]
-                results[symbol].extend(matches)
+                results[symbol].extend([d for d in docs if re.search(r"(?<![A-Z0-9])"+re.escape(symbol)+r"(?![A-Z0-9])",d["title"],re.I)])
+        except Exception as exc:
+            source_status[source]={"status":"ERROR","items":0}; errors[source]=f"{type(exc).__name__}: {str(exc)[:160]}"
+    # Official macro/regulatory feeds run independently from the candidate ticker list.
+    for source,url in OFFICIAL_FEEDS.items():
+        try:
+            docs=parse_rss(request_bytes(url,timeout=20),source)
+            source_status[source]={"status":"OK","items":len(docs)}
+            macro_docs.extend(docs)
+            for symbol in symbols:
+                results[symbol].extend([d for d in docs if re.search(r"(?<![A-Z0-9])"+re.escape(symbol)+r"(?![A-Z0-9])",d["title"],re.I)])
         except Exception as exc:
             source_status[source]={"status":"ERROR","items":0}; errors[source]=f"{type(exc).__name__}: {str(exc)[:160]}"
     # Google News RSS: symbol-specific searches plus a macro query.
@@ -179,16 +197,16 @@ def main():
     macro_unique={d["url"] or d["title"]:d for d in macro_docs if d.get("title")}
     macro_docs=sorted(macro_unique.values(),key=lambda x:x.get("published_at") or "",reverse=True)[:40]
     successful=sum(1 for docs in results.values() if docs)
-    source_status["CNBC/MarketWatch"]={"status":"OK" if any(source_status.get(x,{}).get("status")=="OK" for x in RSS_FEEDS) else "ERROR",
-        "items":sum(1 for docs in results.values() for d in docs if d["source"] in RSS_FEEDS)}
+    source_status["CNBC/MarketWatch"]={"status":"OK" if any(source_status.get(x,{}).get("status")=="OK" for x in PUBLISHER_FEEDS) else "ERROR",
+        "items":sum(1 for docs in results.values() for d in docs if d["source"] in PUBLISHER_FEEDS)}
     report={"schema_version":2,"generated_at":utc_now(),
-        "source":"SEC EDGAR + Google News RSS + CNBC/MarketWatch RSS + GDELT public index",
+        "source":"SEC EDGAR + Fed/BLS/BEA/SEC/EIA official RSS + Google News RSS + CNBC/MarketWatch RSS + GDELT",
         "coverage":{"requested_symbols":len(symbols),"successful_symbols":successful,"failed_symbols":max(0,len(symbols)-successful),
                     "symbol_headlines":sum(len(v) for v in results.values()),"macro_headlines":len(macro_docs)},
         "source_status":source_status,"symbols":results,"macro_headlines":macro_docs,"errors":errors,
         "limitations":["新闻搜索只覆盖当轮最多18只交易候选；不是全市场逐证券新闻扫描。",
         "Google News、媒体RSS与GDELT为发现渠道；标题和关联代码可能有歧义，需核验原文。",
-        "SEC EDGAR为官方申报记录，不等于完整公司新闻；需结合公司IR公告。",
+        "SEC EDGAR为官方申报记录；官方机构RSS覆盖宏观与监管公告，公司IR仍需逐家公司补充。",
         "媒体RSS是否持续可用取决于发布方公开端点，错误会单独记录；无新闻不代表无事件。",
         "新闻事件只作为风险与背景上下文，不单独触发买卖；本报告不输出未经验证的情绪概率。"]}
     OUTPUT.parent.mkdir(parents=True,exist_ok=True)
