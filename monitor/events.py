@@ -121,7 +121,7 @@ def main():
     symbols=list(dict.fromkeys(str(x.get("symbol","")).upper() for x in candidates if x.get("symbol")))[:18]
     if not symbols:
         symbols=[str(x.get("symbol","")).upper() for x in analysis.get("benchmarks",[]) if x.get("symbol")][:8]
-    results={s:[] for s in symbols}; source_status={}; errors={}
+    results={s:[] for s in symbols}; source_status={}; errors={}; macro_docs=[]
     # Publisher feeds: only explicit ticker mentions are associated with a symbol.
     for source,url in PUBLISHER_FEEDS.items():
         try:
@@ -153,8 +153,9 @@ def main():
                 _,docs=future.result(); results[symbol].extend(docs)
             except Exception as exc: errors["Google News:"+symbol]=f"{type(exc).__name__}: {str(exc)[:140]}"
     try:
-        macro_docs=parse_rss(request_bytes(GOOGLE_RSS.format(query=urllib.parse.quote(MACRO_QUERY)),timeout=20),"Google News")
-        source_status["Google News"]={"status":"OK","items":sum(len(v) for v in results.values())+len(macro_docs)}
+        google_macro_docs=parse_rss(request_bytes(GOOGLE_RSS.format(query=urllib.parse.quote(MACRO_QUERY)),timeout=20),"Google News")
+        macro_docs.extend(google_macro_docs)
+        source_status["Google News"]={"status":"OK","items":sum(len(v) for v in results.values())+len(google_macro_docs)}
     except Exception as exc:
         macro_docs=[]; errors["Google News:MACRO"]=f"{type(exc).__name__}: {str(exc)[:140]}"
         source_status["Google News"]={"status":"ERROR","items":0}
