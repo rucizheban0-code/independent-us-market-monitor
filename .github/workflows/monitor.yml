@@ -85,10 +85,10 @@ jobs:
         working-directory: source
         shell: bash
         run: |
-          mkdir -p source/docs/data
+          mkdir -p docs/data
           base="https://rucizheban0-code.github.io/independent-us-market-monitor/data"
           for file in market.json analysis.json history_analysis.json events.json; do
-            target="source/docs/data/$file"
+            target="docs/data/$file"
             if [ ! -s "$target" ]; then
               if curl --fail --silent --show-error --location --retry 2 --max-time 25 "$base/$file?preserve=$GITHUB_SHA" -o "$target"; then
                 if python -m json.tool "$target" >/dev/null 2>&1; then
