@@ -75,8 +75,9 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
  <div class="buy-foot">候选来自已完成日K线的EMA20/EMA50、RSI14、ATR14、5/20日动量、相对成交量和近20日高点结构，并结合最新报价重新计算。买入区、止损与目标为规则化ATR参考，不是经验证的盈利承诺；正式概率和自动执行仍关闭。</div>
 </section>
 <section class="grid">
-<div class="card"><div class="label">核心行情覆盖</div><div class="value" id="coverage">—</div></div>
-<div class="card"><div class="label">有效报价</div><div class="value" id="success">—</div></div>
+<div class="card"><div class="label">行情返回数</div><div class="value" id="coverage">—</div></div>
+<div class="card"><div class="label">收到报价数量</div><div class="value" id="success">—</div></div>
+<div class="card"><div class="label">五分钟内新鲜度</div><div class="value" id="fresh5m">—</div></div>
 <div class="card"><div class="label">数据更新时间</div><div class="value" style="font-size:13px" id="updated">等待采集</div></div>
 <div class="card"><div class="label">证券池规模</div><div class="value" id="universe">—</div></div>
 <div class="card"><div class="label">采集成功率</div><div class="value" id="successRate">—</div></div>
@@ -312,6 +313,7 @@ fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP
  document.getElementById("breadthCounts").textContent=(b.up??"—")+" / "+(b.down??"—")+" / "+(b.flat??"—");
  document.getElementById("medianChange").textContent=b.median_change_pct==null?"—":(b.median_change_pct>0?"+":"")+b.median_change_pct+"%";
  document.getElementById("coreCoverage").textContent=(q.core_success_pct??"—")+"%";
+ document.getElementById("fresh5m").textContent=(tq.fresh_under_5m_pct==null?"—":tq.fresh_under_5m_pct+"%");
  document.getElementById("interpretation").textContent=(a.interpretation||"暂无分析")+" · 报价中位时差 "+(tq.median_quote_age_seconds==null?"—":tq.median_quote_age_seconds+"秒")+" · 10分钟内更新 "+(tq.fresh_under_10m_pct==null?"—":tq.fresh_under_10m_pct+"%")+" · 时间戳 "+(tq.timestamp_integrity||"CHECK")+" · 缺失时间戳 "+(tq.missing_timestamp_count??"—")+" · 单次快照，不是预测信号";
 }).catch(e=>{document.getElementById("interpretation").textContent="暂无分析文件";});
 
