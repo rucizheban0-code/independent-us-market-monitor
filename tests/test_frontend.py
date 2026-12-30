@@ -28,6 +28,13 @@ class FrontendSmokeTests(unittest.TestCase):
             result = subprocess.run([node, "--check", handle.name], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_dashboard_separates_return_rate_from_five_minute_freshness(self):
+        text = HTML.read_text(encoding="utf-8")
+        self.assertIn('id="fresh5m"', text)
+        self.assertIn('tq.fresh_under_5m_pct', text)
+        self.assertIn("行情返回数", text)
+        self.assertIn("收到报价数量", text)
+
     def test_three_buy_tabs_have_click_handlers(self):
         text = HTML.read_text(encoding="utf-8")
         self.assertEqual(text.count('data-buy-tab="'), 3)
