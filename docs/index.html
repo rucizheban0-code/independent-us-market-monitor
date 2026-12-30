@@ -19,15 +19,22 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 .buy-title{font-size:19px;font-weight:750;margin:0}.buy-tag{font-size:11px;border:1px solid #806a37;color:#f3d18a;border-radius:99px;padding:5px 9px}
 .buy-desc{color:var(--muted);font-size:12px;line-height:1.6;margin:8px 0 12px}
 .buy-states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.buy-state{appearance:none;color:var(--text);text-align:left;cursor:pointer;font:inherit}
-.buy-state[aria-pressed="true"]{border-color:#70a9dc;background:#18304a;box-shadow:inset 0 0 0 1px #70a9dc}
-.buy-state:focus-visible{outline:2px solid #9bcaff;outline-offset:2px}
+.buy-state{appearance:none;position:relative;isolation:isolate;overflow:hidden;color:var(--text);text-align:left;cursor:pointer;font:inherit;background:linear-gradient(145deg,rgba(30,48,70,.82),rgba(12,23,38,.92));border:1px solid rgba(145,170,198,.2);border-radius:11px;padding:10px;min-width:0;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .24s cubic-bezier(.22,1,.36,1),border-color .24s ease,background .24s ease,box-shadow .24s ease}
+.buy-state:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,rgba(255,255,255,.09),transparent 42%);opacity:.5;pointer-events:none;transition:opacity .24s ease}
+.buy-state:hover{transform:translateY(-1px);border-color:rgba(145,190,230,.48);box-shadow:0 8px 22px rgba(0,0,0,.16)}
+.buy-state:hover:before{opacity:.9}
+.buy-state[aria-pressed="true"]{border-color:#78b5e8;background:linear-gradient(145deg,rgba(39,70,100,.9),rgba(17,38,59,.96));box-shadow:inset 0 0 0 1px rgba(120,181,232,.36),0 5px 18px rgba(36,105,160,.12)}
+.buy-state:focus-visible{outline:2px solid #9bcaff;outline-offset:3px}
 .buy-symbol-name{display:block;font-size:12px;color:var(--muted);margin-top:3px}
-.buy-state{background:#0c1726;border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
-.buy-state b{display:block;font-size:13px;margin-bottom:4px}.buy-state span{font-size:11px;color:var(--muted)}
+.buy-state b{display:block;font-size:13px;margin-bottom:4px}.buy-state span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.buy-state span .count-number{display:inline-block;min-width:1ch;font-variant-numeric:tabular-nums}
 .buy-empty{margin-top:10px;border:1px dashed #53677f;border-radius:10px;padding:14px;text-align:center;line-height:1.65}
 .buy-empty strong{display:block;font-size:14px}.buy-empty small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
 .buy-table-wrap{margin-top:10px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.is-entering{animation:panel-enter .34s cubic-bezier(.22,1,.36,1) both}
+@keyframes panel-enter{from{opacity:0;transform:translateY(8px) scale(.992)}to{opacity:1;transform:translateY(0) scale(1)}}
+.buy-accordion[open] .buy-detail{animation:detail-enter .26s cubic-bezier(.22,1,.36,1) both}
+@keyframes detail-enter{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 .buy-table-wrap table{min-width:0}
 .buy-table-wrap table{min-width:0}
 .buy-accordion-row td{padding:0;text-align:left}
@@ -47,6 +54,7 @@ footer{margin-top:18px;line-height:1.7;color:var(--muted);font-size:11px}
 @media(max-width:520px){.buy-accordion summary{grid-template-columns:minmax(66px,1.1fr) repeat(2,minmax(48px,.8fr)) auto;gap:6px;font-size:11px;padding:11px 0}.buy-accordion summary .buy-volume{display:none}.buy-accordion .buy-detail{gap:6px}.buy-detail-item{padding:7px}}
 .buy-foot{font-size:11px;color:var(--muted);line-height:1.6;margin-top:9px}
 @media(max-width:520px){.buy-section{padding:11px}.buy-states{gap:6px}.buy-state{padding:8px 6px}.buy-state b{font-size:12px}.buy-state span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.buy-state:hover{transform:none}}
 
 @media(max-width:520px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.card{padding:9px}.value{font-size:17px}main{padding:14px 10px}.top{align-items:flex-start}table{font-size:12px;table-layout:fixed;width:100%}th,td{padding:7px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;vertical-align:middle}#quotesPanel th:nth-child(2),#quotesPanel td:nth-child(2),#quotesPanel th:nth-child(5),#quotesPanel td:nth-child(5),#quotesPanel th:nth-child(6),#quotesPanel td:nth-child(6){display:none}#quotesPanel th:nth-child(1),#quotesPanel td:nth-child(1){width:46%}#quotesPanel th:nth-child(3),#quotesPanel td:nth-child(3){width:27%}#quotesPanel th:nth-child(4),#quotesPanel td:nth-child(4){width:27%}#moversPanel th:nth-child(4),#moversPanel td:nth-child(4){display:none}#moversPanel th:nth-child(1),#moversPanel td:nth-child(1){width:46%}#moversPanel th:nth-child(2),#moversPanel td:nth-child(2){width:27%}#moversPanel th:nth-child(3),#moversPanel td:nth-child(3){width:27%}.ticker-code{font-size:11px;letter-spacing:-.2px;overflow-wrap:anywhere}.ticker-meta{font-size:10px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;margin-top:2px}#moversPanel td:nth-child(2),#moversPanel td:nth-child(3),#quotesPanel td:nth-child(3),#quotesPanel td:nth-child(4){font-variant-numeric:tabular-nums;font-size:11px}}
 </style></head>
@@ -218,8 +226,42 @@ function exposureLabel(x){
  return "特殊证券";
 }
 
+function revealBuyPanel(el,visible){
+ if(!visible){el.hidden=true;el.classList.remove("is-entering");return;}
+ el.hidden=false;el.classList.remove("is-entering");void el.offsetWidth;el.classList.add("is-entering");
+ el.addEventListener("animationend",()=>el.classList.remove("is-entering"),{once:true});
+}
+function animateBuyCount(id,value,label){
+ const el=document.getElementById(id),target=Math.max(0,Number(value)||0);
+ const previous=Number(el.dataset.countValue??String(el.textContent).replace(/[^0-9]/g,""))||0;
+ el.dataset.countValue=String(target);
+ const start=performance.now(),duration=480;
+ const tick=now=>{
+  const p=Math.min(1,(now-start)/duration),eased=1-Math.pow(1-p,3);
+  const current=Math.round(previous+(target-previous)*eased);
+  el.innerHTML='<span class="count-number">'+current.toLocaleString("zh-CN")+'</span> 只 · '+label;
+  if(p<1)requestAnimationFrame(tick);
+ };
+ requestAnimationFrame(tick);
+}
 function renderBuyTab(){
  document.querySelectorAll("[data-buy-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.buyTab===activeBuyTab)));
+ const empty=document.getElementById("buyEmpty"),table=document.getElementById("buyTableWrap"),history=document.getElementById("buyHistoryWrap");
+ revealBuyPanel(table,false);revealBuyPanel(history,false);revealBuyPanel(empty,false);
+ if(activeBuyTab==="ready"||activeBuyTab==="waiting"){
+  const isReady=activeBuyTab==="ready",matches=x=>isReady?x.setup_status==="买入观察区":x.setup_status!=="买入观察区";
+  const stocks=buyData.stocks.filter(matches),levered=buyData.levered.filter(matches),n=stocks.length+levered.length;
+  document.getElementById("buyRows").innerHTML=stocks.map(buyData.renderRow||(()=> "")).join("")||'<tr><td colspan="6">暂无符合此分类的普通股 / ETF</td></tr>';
+  document.getElementById("leveragedRows").innerHTML=levered.map(buyData.renderRow||(()=> "")).join("")||'<tr><td colspan="6">暂无符合此分类的杠杆 / 反向ETF</td></tr>';
+  empty.innerHTML=isReady?"<strong>目前没有进入价格观察区的候选</strong><small>这里仅展示规则筛选进入观察区的标的，不代表已验证买入信号。</small>":"<strong>暂无等待确认的候选</strong><small>当前没有同时满足日线趋势结构和最新报价条件的候选标的。</small>";
+  revealBuyPanel(table,n>0);revealBuyPanel(empty,n===0);
+ }else{
+  const rows=buyData.historySymbols||[];
+  document.getElementById("buyHistoryRows").innerHTML=rows.slice(0,200).map(x=>'<tr><td><b>'+escHtml(x.symbol)+'</b><div class="muted">'+escHtml(zhNames[x.symbol]||x.name||"中文名称待补充")+'</div></td><td>'+fmt(x.history_rows,0)+'</td><td>'+fmt(x.technical?.ema20,2)+'</td><td>'+fmt(x.technical?.ema50,2)+'</td><td>'+escHtml(x.technical?.trend||"历史样本已收录")+'</td></tr>').join("")||'<tr><td colspan="5">历史日线样本尚未加载</td></tr>';
+  revealBuyPanel(history,true);
+ }
+}
+document.querySelectorAll("[data-buy-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.buyTab===activeBuyTab)));
  const empty=document.getElementById("buyEmpty"), table=document.getElementById("buyTableWrap"), history=document.getElementById("buyHistoryWrap");
  table.hidden=true; history.hidden=true; empty.hidden=true;
  if(activeBuyTab==="ready" || activeBuyTab==="waiting"){
@@ -272,9 +314,9 @@ fetch("./data/market.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "
 fetch("./data/analysis.json?ts="+Date.now()).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()}).then(a=>{
  const b=a.breadth||{}, q=a.quality||{}, tq=a.time_quality||{};
  const wl=a.buy_watchlist||{}, td=a.trade_decisions||{}, candidates=td.candidates||[];
- document.getElementById("buyReadyCount").textContent=(td.entry_watch_count??0)+" 只 · 进入价格观察区（未验证）";
- document.getElementById("buyWaitCount").textContent=(td.candidate_count??0)+" 只 · 日线趋势规则筛选";
- document.getElementById("buyRejectCount").textContent=(td.history_symbols??0)+" 只 · 有日线历史样本";
+ animateBuyCount("buyReadyCount",td.entry_watch_count??0,"进入价格观察区（未验证）");
+ animateBuyCount("buyWaitCount",td.candidate_count??0,"日线趋势规则筛选");
+ animateBuyCount("buyRejectCount",td.history_symbols??0,"有日线历史样本");
  const stocks=candidates.filter(x=>x.asset_group!=="LEVERAGED_ETF"), levered=candidates.filter(x=>x.asset_group==="LEVERAGED_ETF");
  buyData={stocks,levered,rejectedCount:td.history_symbols??0};
  const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
