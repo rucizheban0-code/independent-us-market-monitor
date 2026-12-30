@@ -116,3 +116,35 @@ Commits:
 - `0a08a61d5bb36f741d5ffbfcef0859ffd52a733d887e167f9bef17ebde39dd45`
 
 Validation status: GitHub Actions run #223 was created for the latest commit but was still pending when this note was written. Do not describe the new changes as runtime-validated until the workflow completes successfully and the published JSON/source-status fields are inspected.
+
+## 2026-12-30 UI 动效升级补充
+
+本次 UI 升级不是新建赛马系统，也不改变 Muse 原有三套系统及其赛马、评估、历史记录。它只是当前胜出系统的前端体验升级，供 Muse 决定是否复制到自己的目标系统。
+
+### 技术适配原则
+- 当前看板为原生 HTML/CSS/JavaScript，无 React、无 package.json。
+- 不要为引入 React 动效库而整体迁移技术栈，也不要一次性安装全部 8 个库。
+- 只移植适合当前原生前端的交互模式，保持零新增运行时依赖。
+
+### 已实现的交互参考
+- Liquid Glass：备选区三个分类按钮采用轻量半透明渐层、背景模糊和细边框高光；保持文字与数字对比度，不做大面积玻璃化。
+- Motion：分类内容面板切换采用短时淡入、轻微位移和缩放；候选详情展开采用轻量入场过渡。
+- NumberFlow：三个分类的数量采用数字缓动滚动更新，避免计数瞬间跳变。
+- Bézier Easing：统一使用 cubic-bezier(.22,1,.36,1) 作为主要入场/回弹节奏。
+- Accessibility：尊重 prefers-reduced-motion，用户系统设置减少动态效果时关闭主要动效。
+- dnd-kit、Animate UI、React Bits、Magic UI 暂未引入；当前没有明确拖拽排序需求，避免引入不必要依赖。
+
+### 文件与提交
+- `docs/index.html`：轻量玻璃按钮、分类面板入场、数字滚动和减少动态效果支持。
+- `tests/test_frontend.py`：增加动效与三分类数据路由的静态回归测试。
+- UI代码提交：`b3aacd1adbf35994517bda043316832433c373df9aa79cc9407438b629664f0f`
+- UI测试提交：`0a4b4f615542ecec23df07f0efaed3b95fcce9ee58c7541c6da8457aa8e50a3d`
+- CI运行：GitHub Actions #238，当前待执行/排队，须以完成后的测试与 Pages 部署结果为准。
+
+### 验收要求
+1. 进入观察区、等待确认、日线覆盖标的三个分类均能切换，内容和计数匹配。
+2. 面板切换有轻量入场过渡，快速连续点击时不能出现重叠内容或错误面板。
+3. 数字更新平滑，数字位宽稳定，不影响手机端布局。
+4. 候选卡片详情展开/收起不跳版、不遮挡关键价格。
+5. iPhone Safari 与桌面浏览器均可用；系统启用减少动态效果时应降低/关闭动画。
+6. 动效不得影响行情时间戳、候选排序、买卖参考价、风险提示和数据准确性。
