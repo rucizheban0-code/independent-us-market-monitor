@@ -261,25 +261,6 @@ function renderBuyTab(){
   revealBuyPanel(history,true);
  }
 }
-document.querySelectorAll("[data-buy-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.buyTab===activeBuyTab)));
- const empty=document.getElementById("buyEmpty"), table=document.getElementById("buyTableWrap"), history=document.getElementById("buyHistoryWrap");
- table.hidden=true; history.hidden=true; empty.hidden=true;
- if(activeBuyTab==="ready" || activeBuyTab==="waiting"){
-   const isReady=activeBuyTab==="ready";
-   const matches=x=>isReady ? x.setup_status==="买入观察区" : x.setup_status!=="买入观察区";
-   const stocks=buyData.stocks.filter(matches), levered=buyData.levered.filter(matches), n=stocks.length+levered.length;
-   document.getElementById("buyRows").innerHTML=stocks.map(buyData.renderRow||(()=> "")).join("")||'<tr><td colspan="6">暂无符合此分类的普通股 / ETF</td></tr>';
-   document.getElementById("leveragedRows").innerHTML=levered.map(buyData.renderRow||(()=> "")).join("")||'<tr><td colspan="6">暂无符合此分类的杠杆 / 反向ETF</td></tr>';
-   table.hidden=n===0; empty.hidden=n>0;
-   empty.innerHTML=isReady
-     ? "<strong>目前没有进入价格观察区的候选</strong><small>这里仅展示规则筛选进入观察区的标的，不代表已验证买入信号。</small>"
-     : "<strong>暂无等待确认的候选</strong><small>当前没有同时满足日线趋势结构和最新报价条件的候选标的。</small>";
- }else{
-   const rows=buyData.historySymbols||[];
-   document.getElementById("buyHistoryRows").innerHTML=rows.slice(0,200).map(x=>'<tr><td><b>'+escHtml(x.symbol)+'</b><div class="muted">'+escHtml(zhNames[x.symbol]||x.name||"中文名称待补充")+'</div></td><td>'+fmt(x.history_rows,0)+'</td><td>'+fmt(x.technical?.ema20,2)+'</td><td>'+fmt(x.technical?.ema50,2)+'</td><td>'+escHtml(x.technical?.trend||"历史样本已收录")+'</td></tr>').join("")||'<tr><td colspan="5">历史日线样本尚未加载</td></tr>';
-   history.hidden=false;
- }
-}
 document.querySelectorAll("[data-buy-tab]").forEach(b=>b.addEventListener("click",()=>{activeBuyTab=b.dataset.buyTab;renderBuyTab()}));
 function render(){
  const q=document.getElementById("filter").value.trim().toUpperCase();
