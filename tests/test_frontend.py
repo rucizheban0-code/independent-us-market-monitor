@@ -34,5 +34,19 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('b.addEventListener("click"', text)
         self.assertIn("renderBuyTab()", text)
 
+    def test_buy_tabs_use_motion_and_respect_reduced_motion(self):
+        text = HTML.read_text(encoding="utf-8")
+        self.assertIn("cubic-bezier(.22,1,.36,1)", text)
+        self.assertIn("function revealBuyPanel", text)
+        self.assertIn("function animateBuyCount", text)
+        self.assertIn("prefers-reduced-motion:reduce", text)
+
+    def test_buy_tabs_keep_all_three_data_routes(self):
+        text = HTML.read_text(encoding="utf-8")
+        self.assertIn('data-buy-tab="ready"', text)
+        self.assertIn('data-buy-tab="waiting"', text)
+        self.assertIn('data-buy-tab="rejected"', text)
+        self.assertIn('buyData.historySymbols', text)
+
 if __name__ == "__main__":
     unittest.main()
